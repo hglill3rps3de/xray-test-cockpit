@@ -1,7 +1,8 @@
 import { zielordnerAnzeige, config } from './config.js';
 import { ApiFehler } from './fehler.js';
 import type { Dienst } from './dienst.js';
-import { keyAus } from './dienst.js';
+import { downloadPfad, keyAus } from './dienst.js';
+import { ediAnpassen, zusammenfassung } from './edi.js';
 import type { ExecDetail, PlanDetail, RunZeile, TestZeile } from './types.js';
 
 // Demo-Modus (MOCK=1): Beispieldaten im Speicher, keine Verbindung zu Jira, Xray oder SharePoint.
@@ -47,6 +48,15 @@ const executions: Record<string, ExecDetail & { plan: string; updated: string }>
   },
 };
 let naechste = 25;
+
+// Synthetische EDI-Beispieldatei für den Demo-Modus (keine echten Daten).
+const BEISPIEL_EDI = Buffer.from(
+  "UNA:+.? 'UNB+UNOC:3+4000000000001:14+4000000000002:14+260616:1800+358'" +
+    "UNH+1+INVOIC:D:01B:UN:EAN010'BGM+380+261891+9'DTM+137:20260616:102'" +
+    "NAD+BY+4000000000003::9++Testmarkt K\u00f6ln GmbH+Musterstra\u00dfe 1+K\u00f6ln++50668+DE'" +
+    "LIN+10000++4000000000010:SRV'QTY+47:10.00:PCE'MOA+203:60.00'UNT+8+1'UNZ+1+358'",
+  'latin1',
+);
 const warte = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function planMitExecs(key: string): PlanDetail {
@@ -116,10 +126,15 @@ export const mockDienst: Dienst = {
         ...(a.unterordner ? [{ system: 'SharePoint' as const, status: 'ok' as const, text: `Unterordner ${key}/ bereit` }] : []),
         ...auswahl.map((z) =>
           z.check === 'found'
-            ? { system: 'SharePoint' as const, status: 'ok' as const, text: `${z.key}: Datei kopiert`, detail: `${z.dateiName} → ${zielPfad}/${z.key}_${z.dateiName}` }
+            ? { system: 'SharePoint' as const, status: 'ok' as const, text: `${z.key}: Datei angepasst und abgelegt`, detail: `${zielPfad}/${z.key}_${z.dateiName} · ${zusammenfassung(ediAnpassen(BEISPIEL_EDI, { planKey, executionKey: key }))}`, download: downloadPfad(planKey, key, z.key) }
             : { system: 'SharePoint' as const, status: 'uebersprungen' as const, text: `${z.key}: ${z.check === 'missing-link' ? 'kein Link in Schritt 1' : 'Datei nicht gefunden'} – nicht kopiert` },
         ),
       ],
     };
+  },
+  async dateiAngepasst(_s, planKey, executionKey, testKey) {
+    const z = TESTS.find((x) => x.key === testKey);
+    if (!z?.dateiName) throw new ApiFehler('Cockpit', 404, `${testKey}: keine Datei.`);
+    return { name: `${testKey}_${z.dateiName}`, inhalt: ediAnpassen(BEISPIEL_EDI, { planKey, executionKey }).inhalt };
   },
 };

@@ -86,6 +86,8 @@ export interface ProtokollEintrag {
   status: ProtokollStatus;
   text: string;
   detail?: string;
+  /** Download der angepassten Datei (relativ, z. B. /api/plans/…/dateien/…) */
+  download?: string;
 }
 
 export interface AusfuehrenErgebnis {

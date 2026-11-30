@@ -359,7 +359,7 @@ Zu beachten:
 
 | ID | Anforderung |
 |---|---|
-| F-07 | EDI-Datei parsen und Referenznummer setzen (schemakonform) |
+| F-07 | EDI-Datei parsen und Referenznummer setzen (schemakonform) – **umgesetzt** für BGM/UNB/UNZ, siehe 8.5 |
 | F-08 | Vorschau bzw. Diff der angepassten Datei vor der Übergabe |
 | F-09 | Übergabe an die automatisierte Testausführung, einzeln und als Sammelauswahl |
 | F-10 | Ausführungsstatus nachverfolgen (übergeben → läuft → abgeschlossen) |
@@ -460,6 +460,16 @@ flowchart TB
 - Zeichensatz und Zeilenenden (z. B. ISO-8859-1 oder UTF-8, CRLF) müssen **genau erhalten** bleiben
 - Das Parsing soll mit **Tests auf Basis realer Beispieldateien** abgesichert werden
 
+**Festgelegte Anpassung (30.11.2026, umgesetzt in `backend/src/edi.ts`):** Das Format ist **EDIFACT INVOIC D.01B (EAN010)**, Zeichensatz `UNOC` (ISO-8859-1). Eine Datei kann mehrere Nachrichten (`UNH`…`UNT`) enthalten. Beim Ablegen für eine Testausführung werden ersetzt:
+
+| Segment | Element | neuer Wert | Beispiel (Plan TGTM2-3, Execution TGTM2-6) |
+|---|---|---|---|
+| jedes `BGM` | Belegnummer (2. Datenelement) | `<Plan-Key>_<Execution-Key>` | `BGM+380+261891+9'` → `BGM+380+TGTM2-3_TGTM2-6+9'` |
+| jedes `UNB` | Datenaustauschreferenz (5. Datenelement) | Nummer der Execution | `…+260616:1800+358'` → `…+260616:1800+6'` |
+| jedes `UNZ` | Datenaustauschreferenz (2. Datenelement) | Nummer der Execution | `UNZ+5+358'` → `UNZ+5+6'` |
+
+Alle übrigen Bytes bleiben unverändert (UNA-Trennzeichen und Freigabezeichen werden beachtet). Über die Belegnummer `<Plan>_<Execution>` lässt sich der Beleg später in SAP finden (Phase 3).
+
 ### 8.6 Automatisierte Testausführung
 
 - Zielsystem ❓: z. B. ein Upload-Verzeichnis oder SFTP für das EDI-Subsystem, eine CI-Pipeline (GitLab), ein Testautomatisierungs-Tool oder ein direkter SAP-Eingang
@@ -557,3 +567,4 @@ interface TestCockpitItem {
 13. Soll der Link auf die **kopierte Datei** in den Test Run zurückgeschrieben werden (z. B. als Kommentar oder Evidence)?
 14. Dürfen alle Nutzer Executions anlegen, oder nur bestimmte Rollen?
 15. **App-Registrierung für SharePoint** (4.4): Wer in der IT legt sie an? Auf welcher Site liegen die EDI-Quelldateien (Leserecht)? Lassen sich Freigabelinks mit `Sites.Selected` direkt auflösen, oder müssen Site und Pfad aus dem Link gelesen werden?
+16. Eine Datei enthält oft **mehrere Rechnungen** (mehrere `BGM`). Alle bekommen dieselbe Belegnummer `<Plan>_<Execution>`. Ist das für SAP in Ordnung (Dublettenprüfung), oder braucht jede Rechnung einen Zusatz, z. B. `_1`, `_2`?

@@ -100,6 +100,26 @@ export async function unterordner(driveId: string, parentId: string, name: strin
   throw new ApiFehler('SharePoint', res.status, res.status === 403 ? 'Keine Schreibberechtigung auf den Zielordner.' : `Unterordner anlegen: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
 }
 
+/** Inhalt einer Datei laden (Graph leitet auf eine vorab signierte Download-URL um). */
+export async function herunterladen(item: DriveItem): Promise<Buffer> {
+  const res = await graph(`/drives/${item.parentReference.driveId}/items/${item.id}/content`);
+  if (!res.ok) throw new ApiFehler('SharePoint', res.status, `Datei laden: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
+/** Datei in einen Ordner hochladen (bis 250 MB). Bei vorhandener Datei wird umbenannt. */
+export async function hochladen(driveId: string, ordnerId: string, name: string, inhalt: Buffer) {
+  const res = await graph(`/drives/${driveId}/items/${ordnerId}:/${encodeURIComponent(name)}:/content?@microsoft.graph.conflictBehavior=rename`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: new Uint8Array(inhalt),
+  });
+  if (!res.ok) {
+    throw new ApiFehler('SharePoint', res.status, res.status === 403 ? 'Keine Schreibberechtigung auf den Zielordner.' : `Hochladen: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
+  }
+  return (await res.json()) as DriveItem;
+}
+
 /** Datei kopieren. Graph kopiert asynchron (202 + Monitor-URL). Bei vorhandener Datei wird umbenannt. */
 export async function kopieren(quelle: DriveItem, zielDriveId: string, zielOrdnerId: string, name: string) {
   const res = await graph(`/drives/${quelle.parentReference.driveId}/items/${quelle.id}/copy?@microsoft.graph.conflictBehavior=rename`, {

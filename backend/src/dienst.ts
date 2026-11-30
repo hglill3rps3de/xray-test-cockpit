@@ -1,4 +1,5 @@
 import { config, zielordnerAnzeige } from './config.js';
+import { ediAnpassen, zusammenfassung } from './edi.js';
 import { ApiFehler, mitLimit } from './fehler.js';
 import { Jira } from './jira.js';
 import * as sp from './sharepoint.js';
@@ -18,7 +19,12 @@ export interface Dienst {
   plan(s: Sitzung, key: string): Promise<PlanDetail>;
   execution(s: Sitzung, key: string): Promise<ExecDetail>;
   ausfuehren(s: Sitzung, planKey: string, a: AusfuehrenAuftrag): Promise<AusfuehrenErgebnis>;
+  /** Testdatei laden und für Plan + Execution anpassen (BGM, UNB, UNZ). */
+  dateiAngepasst(s: Sitzung, planKey: string, executionKey: string, testKey: string): Promise<{ name: string; inhalt: Buffer }>;
 }
+
+export const downloadPfad = (planKey: string, execKey: string, testKey: string) =>
+  `/api/plans/${planKey}/executions/${execKey}/dateien/${testKey}`;
 
 const KEY = /\b([A-Z][A-Z0-9_]+-\d+)\b/i;
 export const keyAus = (text: string) => text.match(KEY)?.[1]?.toUpperCase();
@@ -204,20 +210,41 @@ export const echterDienst: Dienst = {
         manuellGrund = (e as Error).message;
       }
     }
+    // Je Datei: laden, für Plan + Execution anpassen (BGM, UNB, UNZ), im Zielordner ablegen.
     for (const z of mitDatei) {
       const name = `${z.key}_${z.dateiName}`;
+      const download = downloadPfad(v.key, teKey, z.key);
+      let edi;
+      try {
+        edi = ediAnpassen(await sp.herunterladen(await sp.dateiZuLink(z.link!)), { planKey: v.key, executionKey: teKey });
+      } catch (e) {
+        protokoll.push({ system: 'SharePoint', status: 'fehler', text: `${z.key}: Datei konnte nicht geladen oder angepasst werden`, detail: (e as Error).message });
+        continue;
+      }
+      const info = zusammenfassung(edi) + (edi.warnungen.length ? ' · ⚠️ ' + edi.warnungen.join(' ') : '');
       if (!ziel) {
-        protokoll.push({ system: 'SharePoint', status: 'manuell', text: `${z.key}: bitte von Hand kopieren nach ${zielPfad}/${name}`, detail: `${manuellGrund} · Quelle: ${z.dateiUrl}` });
+        protokoll.push({ system: 'SharePoint', status: 'manuell', text: `${z.key}: angepasste Datei herunterladen und ablegen in ${zielPfad}/${name}`, detail: `${info} · ${manuellGrund}`, download });
         continue;
       }
       try {
-        const item = await sp.dateiZuLink(z.link!);
-        const st = await sp.kopieren(item, ziel.driveId, ziel.ordnerId, name);
-        protokoll.push({ system: 'SharePoint', status: 'ok', text: `${z.key}: Datei kopiert${st === 'laeuft' ? ' (läuft noch)' : ''}`, detail: `${z.dateiName} → ${zielPfad}/${name}` });
+        await sp.hochladen(ziel.driveId, ziel.ordnerId, name, edi.inhalt);
+        protokoll.push({ system: 'SharePoint', status: edi.warnungen.length ? 'warnung' : 'ok', text: `${z.key}: Datei angepasst und abgelegt`, detail: `${zielPfad}/${name} · ${info}`, download });
       } catch (e) {
-        protokoll.push({ system: 'SharePoint', status: 'manuell', text: `${z.key}: Kopieren fehlgeschlagen – bitte von Hand kopieren nach ${zielPfad}/${name}`, detail: `${(e as Error).message} · Quelle: ${z.dateiUrl}` });
+        protokoll.push({ system: 'SharePoint', status: 'manuell', text: `${z.key}: Ablegen fehlgeschlagen – angepasste Datei herunterladen und ablegen in ${zielPfad}/${name}`, detail: `${info} · ${(e as Error).message}`, download });
       }
     }
     return { executionKey: teKey, zielPfad, protokoll };
+  },
+
+  async dateiAngepasst(s, planKey, executionKey, testKey) {
+    const xray = brauchtXray(s);
+    const p = await planLesen(xray, planKey);
+    const t = p.tests.find((x) => x.jira.key === testKey);
+    if (!t) throw new ApiFehler('Cockpit', 404, `${testKey} ist nicht in ${planKey} enthalten.`);
+    const link = linkAusDaten(t.steps?.[0]?.data);
+    if (!link) throw new ApiFehler('Cockpit', 404, `${testKey}: kein SharePoint-Link in Schritt 1.`);
+    const item = await sp.dateiZuLink(link);
+    const edi = ediAnpassen(await sp.herunterladen(item), { planKey, executionKey });
+    return { name: `${testKey}_${item.name}`, inhalt: edi.inhalt };
   },
 };

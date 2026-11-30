@@ -76,5 +76,14 @@ app.post<{ Params: { key: string }; Body: AusfuehrenAuftrag }>('/api/plans/:key/
   });
 });
 
+app.get<{ Params: { plan: string; exec: string; test: string } }>('/api/plans/:plan/executions/:exec/dateien/:test', async (req, rep) => {
+  const d = await dienst.dateiAngepasst(sitzung(req, rep), schluessel(req.params.plan), schluessel(req.params.exec), schluessel(req.params.test));
+  const ascii = d.name.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '');
+  return rep
+    .header('Content-Type', 'application/octet-stream')
+    .header('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(d.name)}`)
+    .send(d.inhalt);
+});
+
 await app.listen({ port: config.port, host: '127.0.0.1' });
 app.log.info(config.mock ? 'Demo-Modus mit Beispieldaten (MOCK=1)' : `Jira: ${config.jiraBaseUrl ?? '(JIRA_BASE_URL fehlt)'}`);

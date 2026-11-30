@@ -114,6 +114,12 @@ export default function Ausfuehren() {
           <label><input type="checkbox" checked={unterordner} onChange={(e) => setUnterordner(e.target.checked)} /> Unterordner je Testausführung anlegen (Name = Execution-Key)</label>
           <label>Dateiname</label>
           <div><span className="mono">&lt;Test-Key&gt;_&lt;Originalname&gt;</span>{beispiel && <><br /><small className="leise">z. B. {beispiel.key}_{beispiel.dateiName}</small></>}</div>
+          <label>Anpassung der Datei</label>
+          <div>
+            <span className="mono">BGM</span> Belegnummer → <span className="mono">{p.key}_&lt;Execution-Key&gt;</span><br />
+            <span className="mono">UNB</span> / <span className="mono">UNZ</span> Referenz → Nummer der Execution<br />
+            <small className="leise">alles andere bleibt unverändert (Zeichensatz, übrige Segmente)</small>
+          </div>
           <label>Wenn Datei existiert</label>
           <div>Neue Datei wird umbenannt (nichts wird überschrieben)</div>
         </div>
@@ -125,7 +131,7 @@ export default function Ausfuehren() {
       <div className="aktionen">
         <Link className="btn zweit" to={`/plans/${p.key}`}>Abbrechen</Link>
         <button className="btn" disabled={!gewaehlt.length || !titel.trim()} onClick={() => lauf.mutate()}>
-          Testausführung erstellen{mitDatei ? ` & ${mitDatei} ${mitDatei === 1 ? 'Datei' : 'Dateien'} kopieren` : ''}
+          Testausführung erstellen{mitDatei ? ` & ${mitDatei} ${mitDatei === 1 ? 'Datei' : 'Dateien'} ablegen` : ''}
         </button>
       </div>
     </>
@@ -151,7 +157,7 @@ function Ergebnis({ e, planKey, jiraBase }: { e: AusfuehrenErgebnis; planKey: st
         </div>
       </div>
       {manuell.length > 0 && (
-        <div className="hinweis warn">✋ {manuell.length} {manuell.length === 1 ? 'Datei konnte' : 'Dateien konnten'} nicht automatisch kopiert werden. Bitte von Hand in den angegebenen Ordner kopieren (siehe Protokoll).</div>
+        <div className="hinweis warn">✋ {manuell.length} {manuell.length === 1 ? 'Datei konnte' : 'Dateien konnten'} nicht automatisch kopiert werden. Bitte die angepasste Datei über „⬇ herunterladen“ laden und in den angegebenen Ordner legen (siehe Protokoll).</div>
       )}
       {fehler.length > 0 && <div className="fehlerbox">❌ {fehler.length} Schritt(e) fehlgeschlagen, siehe Protokoll.</div>}
       <div className="karte">
@@ -162,6 +168,7 @@ function Ergebnis({ e, planKey, jiraBase }: { e: AusfuehrenErgebnis; planKey: st
               <span className="icon">{ICON[p.status]}</span>
               <span className={`p-${p.status}`} style={{ color: p.status === 'ok' ? 'inherit' : undefined }}>
                 {p.text}{p.detail && <><br /><small className="leise mono" style={{ wordBreak: 'break-all' }}>{p.detail}</small></>}
+                {p.download && <><br /><a href={p.download} download>⬇ angepasste Datei herunterladen</a></>}
               </span>
               <span className="leise">{p.system}</span>
             </li>
