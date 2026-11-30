@@ -266,6 +266,7 @@ Die Jira-Instanz läuft unter `*.atlassian.net`. Es handelt sich also um **Jira 
 Die Xray Cloud API akzeptiert das Jira-API-Token **nicht**. Sie braucht einen eigenen **Xray-API-Key** (Client ID + Client Secret):
 
 - Mit dem Key holt sich das Backend ein Zugriffstoken (`POST https://xray.cloud.getxray.app/api/v2/authenticate`) und fragt dann die GraphQL-API ab (`https://xray.cloud.getxray.app/api/v2/graphql`).
+- **Region:** Die Xray-Daten der Instanz `rps-rewe-test` liegen in der **EU**. Abfragen müssen deshalb über `https://eu.xray.cloud.getxray.app/api/v2` laufen; der globale Endpunkt antwortet mit „Xray data is in another region“ (am 30.11.2026 im Durchstich bestätigt).
 - API-Keys legt ein **Jira-Administrator** in den Xray-Einstellungen an und ordnet sie jeweils einem Jira-Nutzer zu. Der Key arbeitet mit den Rechten dieses Nutzers ❓ (gegen die eigene Instanz prüfen).
 - **Stand:** Im Testsystem sind persönliche Xray-API-Keys für die ersten Nutzer angelegt. Das Client Secret wird nur beim Anlegen einmal angezeigt und muss sicher verwahrt werden (z. B. Passwort-Manager); es gehört weder ins Repository noch in Chats oder Tickets.
 
