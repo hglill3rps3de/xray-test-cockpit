@@ -126,6 +126,19 @@
   .zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   @media (max-width: 800px) { .zwei { grid-template-columns: 1fr; } .formgrid { grid-template-columns: 1fr; } nav.haupt a { padding: 8px 8px; } }
 
+  /* Assistent „Testausführung erstellen“ */
+  .nr { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--rot); color: #fff; font-size: 13px; font-weight: 700; margin-right: 8px; }
+  input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--rot); padding: 0; vertical-align: middle; }
+  tr.aus td { opacity: .5; }
+  .zaehler { font-size: 13px; color: var(--text-leise); }
+  .vorschau { background: var(--hintergrund); border: 1px dashed var(--blau-mittel); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; word-break: break-all; }
+  .protokoll { list-style: none; margin: 0; padding: 0; }
+  .protokoll li { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--linie); align-items: center; }
+  .protokoll li .icon { text-align: center; }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--blau-mittel); border-top-color: var(--rot); border-radius: 50%; animation: dreh .8s linear infinite; }
+  @keyframes dreh { to { transform: rotate(360deg); } }
+  .aktionen { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
+
   .mockup-band { position: fixed; bottom: 12px; right: 12px; background: var(--blau); color: #fff; font-size: 12px; padding: 6px 12px; border-radius: 999px; opacity: .85; }
 </style>
 </head>
@@ -184,9 +197,9 @@ const dateiCheck = (c) => ({
   'missing-link': '<span class="datei d-missing-link">⚠️ kein Link</span>',
 }[c]);
 const farbe = { PASS: 'var(--pass)', FAIL: 'var(--fail)', EXECUTING: 'var(--exec)', TODO: 'var(--blau-mittel)' };
-function zaehle() {
+function zaehle(rs) {
   const c = { PASS: 0, FAIL: 0, EXECUTING: 0, TODO: 0 };
-  runs.forEach(r => c[r.status]++);
+  rs.forEach(r => c[r.status]++);
   return c;
 }
 
@@ -233,9 +246,12 @@ function seitePlan(key) {
   return `
   <div class="brot"><a href="#/">Start</a> › Test Plan ${p.key}</div>
   <div class="karte">
-    <span class="badge b-EXECUTING">Test Plan</span>
-    <h1 style="margin-top:8px">${p.key} · ${p.summary}</h1>
-    <div class="meta"><div><b>Fix Version</b>${p.fixVersion}</div><div><b>Test Executions</b>${p.executions.length}</div><div><b>Jira</b><a href="#">In Jira öffnen ↗</a></div></div>
+    <div class="kopf">
+      <div><span class="badge b-EXECUTING">Test Plan</span>
+        <h1 style="margin-top:8px">${p.key} · ${p.summary}</h1></div>
+      <div class="zeile"><a class="btn zweit" href="#">In Jira öffnen ↗</a><a class="btn" href="#/plans/${p.key}/ausfuehren">▶ Testausführung erstellen</a></div>
+    </div>
+    <div class="meta"><div><b>Fix Version</b>${p.fixVersion}</div><div><b>Tests im Plan</b>${runs.length}</div><div><b>Test Executions</b>${p.executions.length}</div></div>
   </div>
   <div class="karte">
     <h2>Zugehörige Test Executions</h2>
@@ -243,15 +259,136 @@ function seitePlan(key) {
     <tbody>${p.executions.map(k => { const e = executions[k]; return `
       <tr class="klick" onclick="location.hash='#/executions/${k}'"><td class="mono"><a href="#/executions/${k}">${k}</a></td><td>${e.summary}</td><td>${e.status}</td><td>${e.env}</td><td class="leise">${e.updated}</td></tr>`; }).join('')}
     </tbody></table>
+  </div>
+  <div class="karte">
+    <h2>Tests im Plan</h2>
+    <table><thead><tr><th>Test</th><th>Titel</th><th>Datei (Schritt 1)</th><th>SharePoint</th></tr></thead>
+    <tbody>${runs.map(r => `<tr><td class="mono">${r.test}</td><td>${r.summary}</td><td class="mono">${r.file || '<span class="leise">–</span>'}</td><td>${dateiCheck(r.check)}</td></tr>`).join('')}</tbody></table>
   </div>`;
+}
+
+/* ---------- Assistent: Testausführung aus einem Test Plan erstellen ---------- */
+let auswahl = null;        // Set der ausgewählten Test-Keys
+let lauf = null;           // Zustand während/nach der Ausführung
+const ZIEL = 'https://kunde.sharepoint.com/sites/EDI-Ausfuehrung/Freigegebene Dokumente/Testlaeufe/';
+const heute = '30.11.2026';
+const zielDatei = (r) => `${r.test}_${r.file}`;
+
+function seiteAusfuehren(key) {
+  const p = plans.find(x => x.key === key) || plans[0];
+  if (lauf && lauf.plan === p.key) return seiteLauf(p);
+  if (!auswahl) auswahl = new Set(runs.filter(r => r.check === 'found').map(r => r.test));
+  const n = auswahl.size;
+  const problem = runs.filter(r => auswahl.has(r.test) && r.check !== 'found').length;
+  return `
+  <div class="brot"><a href="#/">Start</a> › <a href="#/plans/${p.key}">${p.key}</a> › Testausführung erstellen</div>
+  <div class="karte">
+    <h1>Testausführung erstellen</h1>
+    <p class="leise" style="margin:0">aus Test Plan <b>${p.key}</b> · ${p.summary}</p>
+  </div>
+
+  <div class="karte">
+    <div class="kopf" style="margin-bottom:12px">
+      <h2 style="margin:0"><span class="nr">1</span>Tests auswählen</h2>
+      <div class="zeile">
+        <span class="zaehler"><b>${n}</b> von ${runs.length} ausgewählt</span>
+        <button class="btn zweit" onclick="waehle('alle')">Alle</button>
+        <button class="btn zweit" onclick="waehle('ok')">Nur mit Datei</button>
+        <button class="btn zweit" onclick="waehle('keine')">Keine</button>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th style="width:36px"></th><th>Test</th><th>Titel</th><th>Datei (Schritt 1)</th><th>SharePoint</th></tr></thead>
+      <tbody>${runs.map(r => `
+        <tr class="klick ${auswahl.has(r.test) ? '' : 'aus'}" onclick="umschalten('${r.test}')">
+          <td><input type="checkbox" ${auswahl.has(r.test) ? 'checked' : ''} onclick="event.stopPropagation();umschalten('${r.test}')"></td>
+          <td class="mono">${r.test}</td><td>${r.summary}</td>
+          <td class="mono">${r.file || '<span class="leise">–</span>'}</td><td>${dateiCheck(r.check)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+    ${problem ? `<div class="hinweis warn" style="margin:14px 0 0">⚠️ ${problem} ausgewählte(r) Test(s) ohne gültige Datei. Sie werden in die Testausführung aufgenommen, aber es wird keine Datei kopiert.</div>` : ''}
+  </div>
+
+  <div class="karte">
+    <h2><span class="nr">2</span>Testausführung</h2>
+    <div class="formgrid">
+      <label>Titel</label><input value="Testlauf ${p.summary} – ${heute}">
+      <label>Testumgebung</label><select><option>SAP Q01 / Mandant 100</option><option>SAP Q02 / Mandant 200</option></select>
+      <label>Fix Version</label><input value="${p.fixVersion}" disabled>
+      <label>Test Plan</label><div class="leise">wird automatisch mit <b>${p.key}</b> verknüpft</div>
+    </div>
+  </div>
+
+  <div class="karte">
+    <h2><span class="nr">3</span>Zielordner auf SharePoint</h2>
+    <div class="formgrid">
+      <label>Zielordner</label><input value="${ZIEL}">
+      <label></label><label><input type="checkbox" checked> Unterordner je Testausführung anlegen (z. B. <span class="mono">TGTM2-25</span>)</label>
+      <label>Dateiname</label><select><option>&lt;Test-Key&gt;_&lt;Originalname&gt;</option><option>Originalname</option></select>
+      <label>Wenn Datei existiert</label><select><option>Umbenennen (Nummer anhängen)</option><option>Überschreiben</option><option>Überspringen</option></select>
+      <label>Vorschau</label><div class="vorschau mono">${ZIEL}TGTM2-25/${zielDatei(runs[0])}</div>
+    </div>
+  </div>
+
+  <div class="aktionen">
+    <a class="btn zweit" href="#/plans/${p.key}">Abbrechen</a>
+    <button class="btn" ${n ? '' : 'disabled'} onclick="starte('${p.key}')">Testausführung erstellen &amp; ${runs.filter(r => auswahl.has(r.test) && r.check === 'found').length} Dateien kopieren</button>
+  </div>`;
+}
+
+function seiteLauf(p) {
+  const fertig = lauf.schritt >= lauf.aufgaben.length;
+  const icon = (i) => i < lauf.schritt ? (lauf.aufgaben[i].fehler ? '⚠️' : '✅') : i === lauf.schritt ? '<span class="spin"></span>' : '<span class="leise">○</span>';
+  return `
+  <div class="brot"><a href="#/">Start</a> › <a href="#/plans/${p.key}">${p.key}</a> › Testausführung erstellen</div>
+  <div class="karte">
+    <div class="kopf">
+      <div><h1>${fertig ? 'Testausführung ' + lauf.neu + ' ist angelegt' : 'Testausführung wird erstellt …'}</h1>
+      <p class="leise" style="margin:0">${lauf.tests.length} Tests · Zielordner <span class="mono">${ZIEL}${lauf.neu}/</span></p></div>
+      ${fertig ? `<div class="zeile"><a class="btn zweit" href="#">Zielordner öffnen ↗</a><a class="btn" href="#/executions/${lauf.neu}">Zur Testausführung</a></div>` : ''}
+    </div>
+    <div class="balken"><span style="width:${Math.min(lauf.schritt, lauf.aufgaben.length) / lauf.aufgaben.length * 100}%;background:var(--pass)"></span></div>
+  </div>
+  <div class="karte">
+    <h2>Protokoll</h2>
+    <ul class="protokoll">${lauf.aufgaben.map((a, i) => `
+      <li><span class="icon">${icon(i)}</span><span>${a.text}${i < lauf.schritt && a.detail ? `<br><small class="leise mono">${a.detail}</small>` : ''}</span><span class="leise">${a.system}</span></li>`).join('')}
+    </ul>
+  </div>`;
+}
+
+function umschalten(t) { auswahl.has(t) ? auswahl.delete(t) : auswahl.add(t); render(); }
+function waehle(m) {
+  auswahl = new Set(runs.filter(r => m === 'alle' || (m === 'ok' && r.check === 'found')).map(r => r.test));
+  render();
+}
+function starte(planKey) {
+  const neu = 'TGTM2-25';
+  const tests = runs.filter(r => auswahl.has(r.test));
+  const aufgaben = [
+    { text: `Test Execution <b>${neu}</b> mit ${tests.length} Tests angelegt`, system: 'Xray', detail: 'createTestExecution' },
+    { text: `Mit Test Plan <b>${planKey}</b> verknüpft`, system: 'Xray', detail: 'addTestExecutionsToTestPlan' },
+    { text: `Zielordner <span class="mono">${neu}/</span> angelegt`, system: 'SharePoint' },
+    ...tests.map(r => r.check === 'found'
+      ? { text: `<span class="mono">${r.test}</span> · Link aus Schritt 1 gelesen, Datei kopiert`, system: 'SharePoint', detail: `${r.file} → ${neu}/${zielDatei(r)}` }
+      : { text: `<span class="mono">${r.test}</span> · ${r.check === 'missing-link' ? 'kein Link in Schritt 1' : 'Datei nicht gefunden'} – übersprungen`, system: 'SharePoint', fehler: true }),
+  ];
+  lauf = { plan: planKey, neu, tests, aufgaben, schritt: 0 };
+  executions[neu] = { summary: `Testlauf ${plans.find(x => x.key === planKey).summary} – ${heute}`, status: 'Offen', plan: planKey, fixVersion: '2026.12', env: 'SAP Q01 / Mandant 100', updated: heute,
+    runs: tests.map(r => ({ ...r, status: 'TODO', by: '–', at: '–' })) };
+  plans.find(x => x.key === planKey).executions.unshift(neu);
+  const weiter = () => { lauf.schritt++; render(); if (lauf.schritt < aufgaben.length) setTimeout(weiter, 450); };
+  render(); setTimeout(weiter, 600);
 }
 
 let filter = 'ALLE';
 function seiteExecution(key) {
   const e = executions[key] || executions['TGTM2-6'];
-  const c = zaehle(), n = runs.length;
-  const fehlend = runs.filter(r => r.check !== 'found').length;
-  const liste = runs.filter(r => filter === 'ALLE' || r.status === filter || (filter === 'DATEI' && r.check !== 'found'));
+  const rs = e.runs || runs;
+  const c = zaehle(rs), n = rs.length;
+  const fehlend = rs.filter(r => r.check !== 'found').length;
+  const liste = rs.filter(r => filter === 'ALLE' || r.status === filter || (filter === 'DATEI' && r.check !== 'found'));
   return `
   <div class="brot"><a href="#/">Start</a> › <a href="#/plans/${e.plan}">${e.plan}</a> › Test Execution ${key}</div>
   <div class="karte">
@@ -366,13 +503,14 @@ function render() {
   let m, html, nav = 'start';
   if ((m = h.match(/^\/executions\/([^/]+)\/tests\/([^/]+)/))) { html = seiteTest(m[1], m[2]); nav = 'exec'; }
   else if ((m = h.match(/^\/executions\/([^/]+)/))) { html = seiteExecution(m[1]); nav = 'exec'; }
+  else if ((m = h.match(/^\/plans\/([^/]+)\/ausfuehren/))) { html = seiteAusfuehren(m[1]); nav = 'plan'; }
   else if ((m = h.match(/^\/plans\/([^/]+)/))) { html = seitePlan(m[1]); nav = 'plan'; }
   else if (h.startsWith('/einstellungen')) { html = seiteEinstellungen(); nav = 'einst'; }
   else html = seiteStart();
   $('#app').innerHTML = html;
   document.querySelectorAll('nav.haupt a').forEach(a => a.classList.toggle('aktiv', a.dataset.nav === nav));
 }
-window.addEventListener('hashchange', () => { filter = 'ALLE'; render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { filter = 'ALLE'; if (!location.hash.includes('/ausfuehren')) { auswahl = null; lauf = null; } render(); window.scrollTo(0, 0); });
 render();
 </script>
 </body>

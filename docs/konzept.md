@@ -146,7 +146,7 @@ sequenceDiagram
    - Kopf: Key, Titel, Status, zugehöriger Test Plan, Fix Version, Testumgebung, Fortschritt (Anteil PASS/FAIL/TODO …)
    - Tabelle: ein Eintrag pro Test Run mit Test-Key, Titel, Run-Status, Datei-Link aus Schritt 1, Anzahl Schritte, zuletzt ausgeführt von / am
 5. **Testdetail:** Alle Schritte mit Action, Data, Expected Result und Schritt-Status, dazu ein Link zum Vorgang in Jira.
-6. In Phase 1 schreibt das Cockpit **nichts** nach Jira oder Xray zurück.
+6. Die Übersicht (Phase 1a) schreibt **nichts** nach Jira oder Xray zurück. Schreibend ist erst das Anlegen einer Testausführung (Phase 1b, siehe 4.4).
 
 ### 4.3 Aufbau der App
 
@@ -156,7 +156,8 @@ sequenceDiagram
 |---|---|---|
 | Einstellungen | `/einstellungen` | E-Mail + Jira-API-Token sowie Xray Client ID + Client Secret hinterlegen, prüfen, löschen; angemeldeter Nutzer; Ablaufdatum des Tokens |
 | Start / Auswahl | `/` | Suche und Liste der Test Executions und Test Plans; zuletzt geöffnete Einträge |
-| Test Plan | `/plans/:key` | Zugehörige Test Executions |
+| Test Plan | `/plans/:key` | Zugehörige Test Executions, Tests im Plan |
+| Testausführung erstellen | `/plans/:key/ausfuehren` | Tests auswählen, Execution festlegen, Zielordner, Protokoll |
 | Execution-Übersicht | `/executions/:key` | Kopfbereich und Tabelle der Test Runs |
 | Testdetail | `/executions/:key/tests/:testKey` | Schritte, Schritt-Status, Datei-Link |
 
@@ -178,6 +179,60 @@ xray-test-cockpit/
 │       └── xray/          Xray-GraphQL-Client (Executions, Runs, Schritte)
 └── docs/
 ```
+
+### 4.4 Testausführung aus einem Test Plan erstellen (Phase 1b)
+
+Die Tests sollen über das Cockpit abgewickelt werden. Dafür legt das Cockpit selbst eine Test Execution an und stellt die Testdateien in einem eigenen SharePoint-Ordner bereit. Das ist der **erste schreibende Schritt** (in Jira/Xray und SharePoint).
+
+```mermaid
+sequenceDiagram
+    actor N as Nutzer
+    participant UI as Cockpit (React)
+    participant BFF as Backend (BFF)
+    participant X as Xray Cloud
+    participant SP as SharePoint (Graph)
+
+    N->>UI: Test Plan öffnen → „Testausführung erstellen“
+    UI->>BFF: Tests des Plans inkl. Schritt 1
+    BFF->>X: GraphQL getTestPlans → tests { steps }
+    BFF->>SP: je Link: /shares/{id}/driveItem (Datei vorhanden?)
+    BFF-->>UI: Testliste mit Datei-Link und Prüfergebnis
+    N->>UI: Tests auswählen, Titel/Umgebung, Zielordner → Starten
+    UI->>BFF: Auftrag (Plan, Test-IDs, Titel, Umgebung, Zielordner)
+    BFF->>X: mutation createTestExecution(testIssueIds, jira)
+    BFF->>X: mutation addTestExecutionsToTestPlan
+    BFF->>SP: Unterordner <Execution-Key> anlegen
+    loop je ausgewähltem Test mit gültigem Link
+        BFF->>SP: POST /drives/{d}/items/{i}/copy → Zielordner
+    end
+    BFF-->>UI: Protokoll (angelegt, kopiert, übersprungen)
+```
+
+**Ablauf im Cockpit (Assistent auf `/plans/:key/ausfuehren`):**
+
+1. **Tests auswählen:** Alle Tests des Plans erscheinen mit Datei-Link aus Schritt 1 und SharePoint-Prüfung. Vorausgewählt sind nur Tests mit gefundener Datei; der Nutzer kann frei an- und abwählen („Alle“, „Nur mit Datei“, „Keine“).
+2. **Testausführung festlegen:** Titel (Vorschlag: `Testlauf <Plan> – <Datum>`), Testumgebung, Fix Version aus dem Plan. Die neue Execution wird automatisch mit dem Plan verknüpft.
+3. **Zielordner festlegen:** SharePoint-Ordner (Link oder Pfad), optional ein Unterordner je Execution, Namensschema der Kopie und Verhalten bei vorhandener Datei. Eine Vorschau zeigt den Zielpfad.
+4. **Ausführen:** Das BFF legt die Execution an, verknüpft sie, legt den Ordner an und kopiert die Dateien. Ein Protokoll zeigt jeden Schritt. Tests ohne Link oder Datei werden in die Execution aufgenommen, aber beim Kopieren übersprungen und markiert.
+
+**Woher kommt der Link?** Vor dem Anlegen gibt es noch keinen Test Run, also liest das Cockpit Schritt 1 **des Tests**. Xray kopiert die Schritte beim Anlegen in den Test Run; zum Zeitpunkt der Ablage sind beide Stände gleich (vgl. Hinweis in 4.1).
+
+**Warum kopieren?** Die Originaldatei bleibt unverändert. Die Kopie ist die Arbeitsdatei dieser Execution; in Phase 2 setzt das Cockpit dort die Referenznummer (F-07), bevor die Datei an die Testausführung geht.
+
+**Benötigte Aufrufe (zusätzlich zu 5.5, gegen die Instanz zu verifizieren):**
+
+| Zweck | System | Aufruf |
+|---|---|---|
+| Tests des Plans mit Schritten | Xray | GraphQL `getTestPlans(jql) { tests { issueId jira steps { action data attachments } } }` |
+| Test Execution anlegen | Xray | `mutation createTestExecution(testIssueIds: [...], testEnvironments: [...], jira: { fields: { summary, project: { key } } })` |
+| Execution mit Plan verknüpfen | Xray | `mutation addTestExecutionsToTestPlan(issueId, testExecIssueIds)` |
+| Freigabelink → Datei | Graph | `GET /shares/{u!base64url(link)}/driveItem` |
+| Zielordner auflösen / anlegen | Graph | `GET /shares/{…}/driveItem` bzw. `POST /drives/{d}/items/{parent}/children` mit `folder: {}` |
+| Datei kopieren | Graph | `POST /drives/{d}/items/{i}/copy?@microsoft.graph.conflictBehavior=rename` mit `parentReference` und `name`; läuft **asynchron** (HTTP 202 + Monitor-URL, bis zum Abschluss abfragen) |
+
+**Rechte:** Der Nutzer braucht in Jira das Recht, Vorgänge im Projekt anzulegen (sein Xray-Key arbeitet mit seinen Rechten). Für SharePoint braucht die App-Registrierung Lese- und **Schreib**rechte: bei `Sites.Selected` die Rolle `write` auf der Ziel-Site, `read` auf der Quell-Site.
+
+**Fehlerfälle:** Schlägt das Kopieren einzelner Dateien fehl, bleibt die Execution bestehen; das Protokoll zeigt die betroffenen Tests, und der Nutzer kann das Kopieren für sie erneut anstoßen. Schlägt bereits das Anlegen der Execution fehl, wird nichts kopiert.
 
 ---
 
@@ -276,6 +331,16 @@ Zu beachten:
 | F-04 | Fehlenden Link pro Test anzeigen |
 | F-05 | Existenz der Datei auf SharePoint prüfen und das Ergebnis anzeigen (✅ / ⚠️ / ❌) |
 | F-06 | Gesamtübersicht (Dashboard): Anzahl Tests, Status-Verteilung, Tests mit fehlenden Dateien |
+
+### Phase 1b – Testausführung anlegen und Dateien bereitstellen
+
+| ID | Anforderung |
+|---|---|
+| F-17 | Aus einem Test Plan eine Test Execution anlegen; Titel, Testumgebung und Fix Version festlegen |
+| F-18 | Tests aus dem Plan für die Execution auswählen (einzeln, alle, nur mit gültiger Datei) |
+| F-19 | Die neue Execution automatisch mit dem Test Plan verknüpfen |
+| F-20 | Je ausgewähltem Test den SharePoint-Link aus Schritt 1 lesen und die Datei in einen wählbaren SharePoint-Zielordner kopieren (optional Unterordner je Execution) |
+| F-21 | Protokoll der Ablage: kopiert / übersprungen / Fehler, mit erneutem Versuch für fehlgeschlagene Dateien |
 
 ### Phase 2 – Ausführung
 
@@ -454,7 +519,8 @@ interface TestCockpitItem {
 | Phase | Inhalt | Ergebnis |
 |---|---|---|
 | 0 | Fragen klären, Zugänge besorgen (Xray, Graph, SAP), Beispiel-EDI-Dateien sammeln | Technischer Durchstich ist möglich |
-| 1 | MVP: Xray-Übersicht und Datei- bzw. SharePoint-Prüfung (F-01 bis F-06) | Nur lesend, sofort nutzbar |
+| 1a | MVP: Xray-Übersicht und Datei- bzw. SharePoint-Prüfung (F-01 bis F-06) | Nur lesend, sofort nutzbar |
+| 1b | Testausführung aus Test Plan anlegen, Dateien in Zielordner kopieren (F-17 bis F-21) | Testläufe über das Cockpit starten |
 | 2 | EDI-Modul und Übergabe an die Testausführung (F-07 bis F-11) | Tests aus dem Cockpit anstoßen |
 | 3 | SAP-Abfrage (F-12 bis F-14) | Ende-zu-Ende-Sicht pro Test |
 | 4 | Rückmeldung nach Xray, Polling, Meldungen ausbauen (F-15, F-16) | Testläufe weitgehend automatisch nachverfolgen |
@@ -473,3 +539,7 @@ interface TestCockpitItem {
 8. **Hosting**, Netzwerkzugänge und Anmeldung (Entra ID SSO)?
 9. Soll der Status **nach Xray zurückgeschrieben** werden, und wenn ja, automatisch oder erst nach Bestätigung?
 10. Wer benutzt das Cockpit, und welche Rollen und Rechte braucht es?
+11. **Zielordner für die Testdateien (4.4):** Welche SharePoint-Site und welcher Ordner? Fest vorgegeben oder pro Lauf wählbar? Ein Unterordner je Execution?
+12. **Namensschema und Konflikte:** Dateiname der Kopie (Originalname oder `<Test-Key>_<Originalname>`)? Bei vorhandener Datei umbenennen, überschreiben oder überspringen?
+13. Soll der Link auf die **kopierte Datei** in den Test Run zurückgeschrieben werden (z. B. als Kommentar oder Evidence)?
+14. Dürfen alle Nutzer Executions anlegen, oder nur bestimmte Rollen?
