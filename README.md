@@ -9,9 +9,38 @@ Prototyp
 - Pull Request gegen `main` öffnen, mindestens eine Person lässt review.
 - Nach dem Merge den eigenen Branch löschen und lokal `git pull` auf `main` machen.
 
+## Cockpit starten
+
+Voraussetzung: Node.js ab Version 20.6. Einmalig im Projektordner:
+
+```bash
+npm install
+```
+
+**Mit echten Daten:** Zugangsdaten in `.env` eintragen (Vorlage: `.env.example`), dann
+
+```bash
+npm run dev
+```
+
+und im Browser http://localhost:5173 öffnen. Jira- und Xray-Zugang aus der `.env` werden automatisch verwendet; in den Einstellungen kann man sie für die eigene Sitzung überschreiben.
+
+**Demo mit Beispieldaten** (ohne Zugangsdaten, keine Verbindung zu Jira/Xray/SharePoint):
+
+```bash
+npm run demo
+```
+
+Aufbau:
+
+- `backend/` – Backend for Frontend (Node, TypeScript, Fastify). Spricht mit Jira, Xray (GraphQL, EU-Region) und SharePoint (Microsoft Graph). Zugangsdaten bleiben hier.
+- `frontend/` – React, TypeScript, Vite, TanStack Query. Seiten: Start/Suche, Test Plan, Testausführung erstellen, Execution-Übersicht, Testdetail, Einstellungen.
+
+Kann SharePoint nicht schreiben (z. B. ohne App-Registrierung), wird die Test Execution trotzdem angelegt; das Protokoll zeigt dann, welche Dateien von Hand in welchen Ordner kopiert werden müssen.
+
 ## Mockup
 
-Klickbares Oberflächen-Mockup (Phase 1, Beispieldaten): `mockup/index.html` einfach im Browser öffnen.
+Ursprüngliches Klick-Mockup (statisch, Beispieldaten): `mockup/index.html` im Browser öffnen.
 
 ## Durchstich-Skripte
 

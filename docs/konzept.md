@@ -163,7 +163,7 @@ sequenceDiagram
 
 Ohne gültigen Zugang leitet jede Seite auf die Einstellungen um.
 
-**Projektstruktur (Entwurf)**
+**Projektstruktur** (umgesetzt am 30.11.2026, Start siehe README; Backend mit Fastify, Sitzung im Speicher, Zugang wahlweise aus der `.env`)
 
 ```text
 xray-test-cockpit/

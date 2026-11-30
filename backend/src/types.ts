@@ -1,0 +1,95 @@
+// Gemeinsame Typen für Backend und Frontend (das Frontend importiert sie nur als Typen).
+
+export type DateiCheck = 'found' | 'not-found' | 'missing-link' | 'unchecked' | 'fehler';
+
+export interface TestZeile {
+  issueId: string;
+  key: string;
+  summary: string;
+  /** SharePoint-Link aus Schritt 1, Feld "Daten" */
+  link?: string;
+  check: DateiCheck;
+  dateiName?: string;
+  dateiUrl?: string;
+  /** Fehlermeldung, wenn check = 'fehler' */
+  checkFehler?: string;
+}
+
+export interface Schritt {
+  action: string;
+  data: string;
+  result: string;
+  status?: string;
+}
+
+export interface ExecKurz {
+  key: string;
+  summary: string;
+  status: string;
+  updated?: string;
+}
+
+export interface PlanDetail {
+  key: string;
+  issueId: string;
+  summary: string;
+  projekt: string;
+  fixVersions: string[];
+  tests: TestZeile[];
+  executions: ExecKurz[];
+}
+
+export interface RunZeile extends TestZeile {
+  status: string;
+  finishedOn?: string;
+  steps: Schritt[];
+}
+
+export interface ExecDetail {
+  key: string;
+  summary: string;
+  status: string;
+  fixVersions: string[];
+  umgebungen: string[];
+  runs: RunZeile[];
+}
+
+export interface SuchTreffer {
+  key: string;
+  typ: string;
+  summary: string;
+  status: string;
+  fixVersions: string[];
+  updated?: string;
+}
+
+export interface ZugangStatus {
+  mock: boolean;
+  jiraBaseUrl?: string;
+  jira: { ok: boolean; nutzer?: string; email?: string; quelle?: 'sitzung' | 'env' };
+  xray: { ok: boolean; region?: string; clientIdMaskiert?: string; quelle?: 'sitzung' | 'env' };
+  graph: { konfiguriert: boolean; art?: 'token' | 'app' };
+  zielordner: string;
+}
+
+export interface AusfuehrenAuftrag {
+  testKeys: string[];
+  titel: string;
+  umgebung?: string;
+  unterordner: boolean;
+}
+
+export type ProtokollStatus = 'ok' | 'fehler' | 'uebersprungen' | 'manuell' | 'warnung';
+
+export interface ProtokollEintrag {
+  system: 'Xray' | 'SharePoint';
+  status: ProtokollStatus;
+  text: string;
+  detail?: string;
+}
+
+export interface AusfuehrenErgebnis {
+  executionKey?: string;
+  zielPfad: string;
+  protokoll: ProtokollEintrag[];
+}

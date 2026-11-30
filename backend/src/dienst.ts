@@ -1,0 +1,223 @@
+import { config, zielordnerAnzeige } from './config.js';
+import { ApiFehler, mitLimit } from './fehler.js';
+import { Jira } from './jira.js';
+import * as sp from './sharepoint.js';
+import { envJiraNutzerMerken, jiraFuer, maskiert, Sitzung, xrayFuer } from './sitzung.js';
+import type {
+  AusfuehrenAuftrag, AusfuehrenErgebnis, ExecDetail, PlanDetail, ProtokollEintrag, SuchTreffer, TestZeile, ZugangStatus,
+} from './types.js';
+import { executionAnlegen, executionLesen, linkAusDaten, mitPlanVerknuepfen, planLesen, Xray } from './xray.js';
+
+// Schnittstelle, die das Backend dem Frontend anbietet. Es gibt eine echte Umsetzung (hier)
+// und eine mit Beispieldaten (mock.ts, MOCK=1).
+export interface Dienst {
+  status(s: Sitzung): Promise<ZugangStatus>;
+  jiraSetzen(s: Sitzung, email: string, token: string): Promise<void>;
+  xraySetzen(s: Sitzung, clientId: string, clientSecret: string): Promise<void>;
+  suche(s: Sitzung, q: string): Promise<SuchTreffer[]>;
+  plan(s: Sitzung, key: string): Promise<PlanDetail>;
+  execution(s: Sitzung, key: string): Promise<ExecDetail>;
+  ausfuehren(s: Sitzung, planKey: string, a: AusfuehrenAuftrag): Promise<AusfuehrenErgebnis>;
+}
+
+const KEY = /\b([A-Z][A-Z0-9_]+-\d+)\b/i;
+export const keyAus = (text: string) => text.match(KEY)?.[1]?.toUpperCase();
+
+function brauchtJira(s: Sitzung) {
+  const j = jiraFuer(s);
+  if (!j) throw new ApiFehler('Cockpit', 428, 'Kein Jira-Zugang hinterlegt. Bitte in den Einstellungen eintragen.');
+  return j.client;
+}
+function brauchtXray(s: Sitzung) {
+  const x = xrayFuer(s);
+  if (!x) throw new ApiFehler('Cockpit', 428, 'Kein Xray-Zugang hinterlegt. Bitte in den Einstellungen eintragen.');
+  return x.client;
+}
+
+/** Link aus Schritt 1 lesen und Datei auf SharePoint prüfen. */
+async function dateiPruefen(t: { issueId: string; key: string; summary: string; daten?: string }): Promise<TestZeile> {
+  const link = linkAusDaten(t.daten);
+  const z: TestZeile = { issueId: t.issueId, key: t.key, summary: t.summary, link, check: link ? 'unchecked' : 'missing-link' };
+  if (!link || !sp.graphKonfiguriert()) return z;
+  try {
+    const item = await sp.dateiZuLink(link);
+    if (item.file) Object.assign(z, { check: 'found', dateiName: item.name, dateiUrl: item.webUrl });
+    else Object.assign(z, { check: 'fehler', checkFehler: 'Link zeigt auf einen Ordner, nicht auf eine Datei.' });
+  } catch (e) {
+    const status = e instanceof ApiFehler ? e.status : 0;
+    if (status === 404) z.check = 'not-found';
+    else Object.assign(z, { check: 'fehler', checkFehler: (e as Error).message });
+  }
+  return z;
+}
+
+export const echterDienst: Dienst = {
+  async status(s) {
+    const j = jiraFuer(s);
+    const x = xrayFuer(s);
+    let jiraOk = false;
+    let nutzer = j?.nutzer;
+    if (j) {
+      try {
+        nutzer = (await j.client.ich()).displayName;
+        if (j.quelle === 'env') envJiraNutzerMerken(nutzer);
+        jiraOk = true;
+      } catch { /* Status zeigt "nicht ok" */ }
+    }
+    let xrayOk = false;
+    if (x) {
+      try {
+        await x.client.bereit();
+        xrayOk = true;
+      } catch { /* dito */ }
+    }
+    return {
+      mock: false,
+      jiraBaseUrl: config.jiraBaseUrl,
+      jira: { ok: jiraOk, nutzer, email: j?.email, quelle: j?.quelle },
+      xray: { ok: xrayOk, region: x?.client.region, clientIdMaskiert: x ? maskiert(x.clientId) : undefined, quelle: x?.quelle },
+      graph: { konfiguriert: sp.graphKonfiguriert(), art: sp.graphArt() },
+      zielordner: zielordnerAnzeige(),
+    };
+  },
+
+  async jiraSetzen(s, email, token) {
+    if (!config.jiraBaseUrl) throw new ApiFehler('Cockpit', 500, 'JIRA_BASE_URL ist im Backend nicht gesetzt (.env).');
+    const ich = await new Jira({ baseUrl: config.jiraBaseUrl, email, token }).ich();
+    s.jira = { email, token, nutzer: ich.displayName };
+  },
+
+  async xraySetzen(s, clientId, clientSecret) {
+    const client = new Xray({ clientId, clientSecret, basis: config.xrayBaseUrl });
+    await client.bereit();
+    s.xray = { clientId, client };
+  },
+
+  async suche(s, q) {
+    const jira = brauchtJira(s);
+    const key = keyAus(q);
+    const teile = ['issuetype in ("Test Plan", "Test Execution")'];
+    if (key) teile.push(`key = ${key}`);
+    else if (q.trim()) teile.push(`text ~ "${q.trim().replace(/["\\]/g, ' ')}*"`);
+    const r = await jira.suche(`${teile.join(' AND ')} ORDER BY updated DESC`, 50);
+    return r.issues.map((i) => ({
+      key: i.key,
+      typ: i.fields.issuetype.name,
+      summary: i.fields.summary,
+      status: i.fields.status.name,
+      fixVersions: (i.fields.fixVersions ?? []).map((v) => v.name),
+      updated: i.fields.updated,
+    }));
+  },
+
+  async plan(s, key) {
+    const jira = brauchtJira(s);
+    const xray = brauchtXray(s);
+    const v = await jira.vorgang(key);
+    if (!/plan/i.test(v.fields.issuetype.name)) throw new ApiFehler('Cockpit', 400, `${v.key} ist ein "${v.fields.issuetype.name}", kein Test Plan.`);
+    const p = await planLesen(xray, v.key);
+    const tests = await mitLimit(p.tests, 6, (t) =>
+      dateiPruefen({ issueId: t.issueId, key: t.jira.key, summary: t.jira.summary, daten: t.steps?.[0]?.data }),
+    );
+    return {
+      key: v.key,
+      issueId: p.issueId,
+      summary: v.fields.summary,
+      projekt: v.fields.project.key,
+      fixVersions: (v.fields.fixVersions ?? []).map((f) => f.name),
+      tests,
+      executions: p.executions.map((e) => ({ key: e.jira.key, summary: e.jira.summary, status: e.jira.status?.name ?? '', updated: e.jira.updated })),
+    };
+  },
+
+  async execution(s, key) {
+    const jira = brauchtJira(s);
+    const xray = brauchtXray(s);
+    const v = await jira.vorgang(key);
+    if (!/execution/i.test(v.fields.issuetype.name)) throw new ApiFehler('Cockpit', 400, `${v.key} ist ein "${v.fields.issuetype.name}", keine Test Execution.`);
+    const e = await executionLesen(xray, v.key);
+    const runs = await mitLimit(e.runs, 6, async (r) => ({
+      ...(await dateiPruefen({ issueId: r.test.issueId, key: r.test.jira.key, summary: r.test.jira.summary, daten: r.steps?.[0]?.data })),
+      status: r.status.name,
+      finishedOn: r.finishedOn,
+      steps: (r.steps ?? []).map((st) => ({ action: st.action, data: st.data, result: st.result, status: st.status?.name })),
+    }));
+    return {
+      key: v.key,
+      summary: v.fields.summary,
+      status: v.fields.status.name,
+      fixVersions: (v.fields.fixVersions ?? []).map((f) => f.name),
+      umgebungen: e.umgebungen,
+      runs,
+    };
+  },
+
+  async ausfuehren(s, planKey, a) {
+    const jira = brauchtJira(s);
+    const xray = brauchtXray(s);
+    const protokoll: ProtokollEintrag[] = [];
+    const v = await jira.vorgang(planKey);
+    const p = await planLesen(xray, v.key);
+    const auswahl = p.tests.filter((t) => a.testKeys.includes(t.jira.key));
+    if (!auswahl.length) throw new ApiFehler('Cockpit', 400, 'Keine Tests ausgewählt.');
+
+    // 1. Test Execution anlegen – schlägt das fehl, passiert nichts weiter.
+    const neu = await executionAnlegen(xray, {
+      projekt: v.fields.project.key,
+      titel: a.titel,
+      testIssueIds: auswahl.map((t) => t.issueId),
+      umgebung: a.umgebung,
+      fixVersionIds: (v.fields.fixVersions ?? []).map((f) => f.id),
+    });
+    const teKey = neu.testExecution.jira.key;
+    protokoll.push({ system: 'Xray', status: 'ok', text: `Test Execution ${teKey} mit ${auswahl.length} Tests angelegt` });
+    for (const w of neu.warnings ?? []) protokoll.push({ system: 'Xray', status: 'warnung', text: w });
+
+    // 2. Mit dem Plan verknüpfen
+    try {
+      const r = await mitPlanVerknuepfen(xray, p.issueId, neu.testExecution.issueId);
+      protokoll.push({ system: 'Xray', status: r.warning ? 'warnung' : 'ok', text: `Mit Test Plan ${v.key} verknüpft`, detail: r.warning });
+    } catch (e) {
+      protokoll.push({ system: 'Xray', status: 'fehler', text: `Verknüpfen mit ${v.key} fehlgeschlagen`, detail: (e as Error).message });
+    }
+
+    // 3. Dateien prüfen, Zielordner vorbereiten, kopieren
+    const zeilen = await mitLimit(auswahl, 6, (t) => dateiPruefen({ issueId: t.issueId, key: t.jira.key, summary: t.jira.summary, daten: t.steps?.[0]?.data }));
+    const zielPfad = `${config.sharepoint.zielOrdner}${a.unterordner ? '/' + teKey : ''}`;
+    const mitDatei = zeilen.filter((z) => z.check === 'found');
+    for (const z of zeilen.filter((z) => z.check !== 'found')) {
+      protokoll.push({ system: 'SharePoint', status: 'uebersprungen', text: `${z.key}: ${z.check === 'missing-link' ? 'kein Link in Schritt 1' : z.check === 'not-found' ? 'Datei nicht gefunden' : z.check === 'unchecked' ? 'SharePoint nicht eingerichtet' : 'Datei nicht prüfbar'} – nicht kopiert`, detail: z.checkFehler });
+    }
+
+    let ziel: { driveId: string; ordnerId: string } | undefined;
+    let manuellGrund: string | undefined;
+    if (mitDatei.length) {
+      try {
+        const zo = await sp.zielordner();
+        let ordnerId = zo.ordner.id;
+        if (a.unterordner) {
+          ordnerId = (await sp.unterordner(zo.driveId, zo.ordner.id, teKey)).id;
+          protokoll.push({ system: 'SharePoint', status: 'ok', text: `Unterordner ${teKey}/ bereit` });
+        }
+        ziel = { driveId: zo.driveId, ordnerId };
+      } catch (e) {
+        manuellGrund = (e as Error).message;
+      }
+    }
+    for (const z of mitDatei) {
+      const name = `${z.key}_${z.dateiName}`;
+      if (!ziel) {
+        protokoll.push({ system: 'SharePoint', status: 'manuell', text: `${z.key}: bitte von Hand kopieren nach ${zielPfad}/${name}`, detail: `${manuellGrund} · Quelle: ${z.dateiUrl}` });
+        continue;
+      }
+      try {
+        const item = await sp.dateiZuLink(z.link!);
+        const st = await sp.kopieren(item, ziel.driveId, ziel.ordnerId, name);
+        protokoll.push({ system: 'SharePoint', status: 'ok', text: `${z.key}: Datei kopiert${st === 'laeuft' ? ' (läuft noch)' : ''}`, detail: `${z.dateiName} → ${zielPfad}/${name}` });
+      } catch (e) {
+        protokoll.push({ system: 'SharePoint', status: 'manuell', text: `${z.key}: Kopieren fehlgeschlagen – bitte von Hand kopieren nach ${zielPfad}/${name}`, detail: `${(e as Error).message} · Quelle: ${z.dateiUrl}` });
+      }
+    }
+    return { executionKey: teKey, zielPfad, protokoll };
+  },
+};
