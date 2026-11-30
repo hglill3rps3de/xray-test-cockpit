@@ -18,7 +18,12 @@
 //   --kein-unterordner  Dateien direkt in den Zielordner statt in <Execution-Key>/
 //   --ausfuehren      wirklich anlegen und kopieren
 
-const XRAY = 'https://xray.cloud.getxray.app/api/v2';
+// Xray Cloud hat regionale Endpunkte. Ohne XRAY_BASE_URL probiert das Skript sie der Reihe nach.
+const XRAY_KANDIDATEN = process.env.XRAY_BASE_URL
+  ? [process.env.XRAY_BASE_URL.replace(/\/$/, '')]
+  : ['https://xray.cloud.getxray.app/api/v2', 'https://eu.xray.cloud.getxray.app/api/v2',
+     'https://us.xray.cloud.getxray.app/api/v2', 'https://au.xray.cloud.getxray.app/api/v2'];
+let XRAY = XRAY_KANDIDATEN[0];
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 
 // ---------- Argumente & Umgebung ----------
@@ -133,10 +138,38 @@ const me = await jira('/rest/api/3/myself');
 console.log(`✔ Jira: angemeldet als ${me.displayName}`);
 const plan = await jira(`/rest/api/3/issue/${encodeURIComponent(planKey)}?fields=summary,issuetype,project,fixVersions`);
 console.log(`✔ Jira: ${plan.key} · Typ "${plan.fields.issuetype.name}" · ${plan.fields.summary}`);
+if (!/plan/i.test(plan.fields.issuetype.name)) {
+  console.error(`\n${plan.key} ist ein "${plan.fields.issuetype.name}", kein Test Plan. Bitte den Key eines Test Plans angeben.`);
+  try {
+    const r = await fetch(`${jiraBase}/rest/api/3/search/jql`, {
+      method: 'POST',
+      headers: { Authorization: jiraAuth, Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jql: `project = ${plan.fields.project.key} AND issuetype = "Test Plan" ORDER BY updated DESC`, fields: ['summary'], maxResults: 20 }),
+    });
+    const plaene = r.ok ? (await r.json()).issues ?? [] : [];
+    if (plaene.length) {
+      console.error(`Test Plans im Projekt ${plan.fields.project.key}:`);
+      for (const i of plaene) console.error(`  ${i.key.padEnd(12)} ${kurz(i.fields.summary)}`);
+    } else console.error(`Im Projekt ${plan.fields.project.key} wurden keine Vorgänge vom Typ "Test Plan" gefunden.`);
+  } catch { /* nur Hilfe, Fehler hier ignorieren */ }
+  process.exit(1);
+}
 
 // 2. Xray: Tests des Plans mit Schritten (seitenweise, je 100)
-const token = await xrayToken();
-console.log('✔ Xray: Zugriffstoken erhalten');
+// Region ermitteln: anmelden und eine kleine Abfrage stellen, bis eine Region antwortet.
+let token;
+for (const basis of XRAY_KANDIDATEN) {
+  XRAY = basis;
+  try {
+    token = await xrayToken();
+    await xray(token, 'query($jql: String) { getTestPlans(jql: $jql, limit: 1) { total } }', { jql: `key = ${plan.key}` });
+    break;
+  } catch (e) {
+    token = undefined;
+    if (!/another region|401|403/i.test(e.message) || basis === XRAY_KANDIDATEN.at(-1)) throw e;
+  }
+}
+console.log(`✔ Xray: Zugriffstoken erhalten · ${XRAY}${process.env.XRAY_BASE_URL ? '' : `  (Tipp: XRAY_BASE_URL=${XRAY} in .env eintragen)`}`);
 const tests = [];
 let planIssueId;
 for (let start = 0; ; start += 100) {

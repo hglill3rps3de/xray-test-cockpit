@@ -5,7 +5,8 @@
 
 import { mkdir, writeFile } from 'node:fs/promises';
 
-const XRAY = 'https://xray.cloud.getxray.app/api/v2';
+// Regionaler Endpunkt, z. B. https://eu.xray.cloud.getxray.app/api/v2 (siehe .env.example)
+const XRAY = (process.env.XRAY_BASE_URL || 'https://xray.cloud.getxray.app/api/v2').replace(/\/$/, '');
 const env = (name) => {
   const v = process.env[name];
   if (!v) {
