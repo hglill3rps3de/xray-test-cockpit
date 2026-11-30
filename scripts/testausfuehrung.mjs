@@ -16,6 +16,7 @@
 //   --titel="…"       Titel der Test Execution (Standard: "Testlauf <Plan-Titel> – <Datum>")
 //   --umgebung=X      Xray-Testumgebung (optional)
 //   --kein-unterordner  Dateien direkt in den Zielordner statt in <Execution-Key>/
+//   --execution=KEY   vorhandene Test Execution fortsetzen (verknüpfen + kopieren, nichts neu anlegen)
 //   --ausfuehren      wirklich anlegen und kopieren
 
 // Xray Cloud hat regionale Endpunkte. Ohne XRAY_BASE_URL probiert das Skript sie der Reihe nach.
@@ -245,24 +246,41 @@ if (!AUSFUEHREN) {
   process.exit(0);
 }
 
-// 6. Test Execution anlegen und mit dem Plan verknüpfen
-const fields = { summary: titel, project: { key: plan.fields.project.key } };
-if (plan.fields.fixVersions?.length) fields.fixVersions = plan.fields.fixVersions.map((v) => ({ id: v.id }));
-const neu = await xray(token, `mutation($testIssueIds: [String], $testEnvironments: [String], $jira: JSON!) {
-  createTestExecution(testIssueIds: $testIssueIds, testEnvironments: $testEnvironments, jira: $jira) {
-    testExecution { issueId jira(fields: ["key"]) }
-    warnings
-  }
-}`, { testIssueIds: auswahl.map((z) => z.t.issueId), testEnvironments: umgebung ? [umgebung] : [], jira: { fields } });
-const te = neu.createTestExecution.testExecution;
-const teKey = te.jira.key;
-console.log(`\n✔ Xray: Test Execution ${teKey} angelegt`);
-for (const w of neu.createTestExecution.warnings ?? []) console.log(`  ⚠️ ${w}`);
+// 6. Test Execution anlegen (oder mit --execution eine vorhandene fortsetzen) und mit dem Plan verknüpfen
+let te, teKey;
+const vorhandene = typeof opt('execution') === 'string' ? opt('execution').trim().toUpperCase() : null;
+if (vorhandene) {
+  const issue = await jira(`/rest/api/3/issue/${encodeURIComponent(vorhandene)}?fields=issuetype`);
+  if (!/execution/i.test(issue.fields.issuetype.name)) throw new Error(`${vorhandene} ist keine Test Execution (Typ "${issue.fields.issuetype.name}").`);
+  te = { issueId: issue.id };
+  teKey = issue.key;
+  console.log(`\n✔ Xray: vorhandene Test Execution ${teKey} wird fortgesetzt`);
+} else {
+  const fields = { summary: titel, project: { key: plan.fields.project.key } };
+  if (plan.fields.fixVersions?.length) fields.fixVersions = plan.fields.fixVersions.map((v) => ({ id: v.id }));
+  const neu = await xray(token, `mutation($testIssueIds: [String], $testEnvironments: [String], $jira: JSON!) {
+    createTestExecution(testIssueIds: $testIssueIds, testEnvironments: $testEnvironments, jira: $jira) {
+      testExecution { issueId jira(fields: ["key"]) }
+      warnings
+    }
+  }`, { testIssueIds: auswahl.map((z) => z.t.issueId), testEnvironments: umgebung ? [umgebung] : [], jira: { fields } });
+  te = neu.createTestExecution.testExecution;
+  teKey = te.jira.key;
+  console.log(`\n✔ Xray: Test Execution ${teKey} angelegt`);
+  for (const w of neu.createTestExecution.warnings ?? []) console.log(`  ⚠️ ${w}`);
+}
 
-const verkn = await xray(token, `mutation($issueId: String!, $ids: [String]) {
-  addTestExecutionsToTestPlan(issueId: $issueId, testExecIssueIds: $ids) { addedTestExecutions warning }
-}`, { issueId: planIssueId, ids: [te.issueId] });
-console.log(`✔ Xray: mit Test Plan ${plan.key} verknüpft${verkn.addTestExecutionsToTestPlan.warning ? ` (⚠️ ${verkn.addTestExecutionsToTestPlan.warning})` : ''}`);
+// Ab hier bricht ein Fehler nicht mehr alles ab: die Execution existiert bereits.
+const hinweis = `Fortsetzen mit: node --env-file=.env scripts/testausfuehrung.mjs ${plan.key}${wunsch ? ` --tests=${wunsch.join(',')}` : ''} --execution=${teKey} --ausfuehren`;
+try {
+  const verkn = await xray(token, `mutation($issueId: String!, $ids: [String]!) {
+    addTestExecutionsToTestPlan(issueId: $issueId, testExecIssueIds: $ids) { addedTestExecutions warning }
+  }`, { issueId: planIssueId, ids: [te.issueId] });
+  const w = verkn.addTestExecutionsToTestPlan.warning;
+  console.log(`✔ Xray: mit Test Plan ${plan.key} verknüpft${w ? ` (⚠️ ${w})` : ''}`);
+} catch (e) {
+  console.log(`❌ Xray: Verknüpfen mit ${plan.key} fehlgeschlagen – ${e.message}\n   ${hinweis}`);
+}
 
 // 7. Unterordner anlegen (vorhandenen weiterverwenden)
 let zielId = ziel.id;
@@ -273,7 +291,10 @@ if (UNTERORDNER) {
   });
   if (res.ok) zielId = (await res.json()).id;
   else if (res.status === 409) zielId = (await graphJson(`/drives/${drive.id}/items/${ziel.id}:/${encodeURIComponent(teKey)}`)).id;
-  else throw new Error(`Unterordner anlegen: HTTP ${res.status} ${await res.text()}`);
+  else {
+    console.log(`❌ SharePoint: Unterordner anlegen fehlgeschlagen – HTTP ${res.status} ${await res.text()}\n   ${hinweis}`);
+    process.exit(1);
+  }
   console.log(`✔ SharePoint: Unterordner ${teKey}/ bereit`);
 }
 
@@ -300,6 +321,7 @@ for (const z of zuKopieren) {
     console.log(`  ❌ ${z.key.padEnd(12)} ${e.message}`);
   }
 }
+if (ok < zuKopieren.length) console.log(`   ${hinweis}`);
 for (const z of auswahl.filter((z) => z.check !== 'found')) console.log(`  ⏭  ${z.key.padEnd(12)} übersprungen (${z.check})`);
 
 console.log(`\nFertig: ${teKey} · ${ok}/${zuKopieren.length} Dateien kopiert · ${jiraBase}/browse/${teKey}`);
