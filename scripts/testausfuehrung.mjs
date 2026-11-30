@@ -39,6 +39,10 @@ const env = (name, fallback) => {
     console.error(`Umgebungsvariable ${name} fehlt (siehe .env.example).`);
     process.exit(1);
   }
+  if (/[<>]/.test(v)) {
+    console.error(`In der .env steht bei ${name} noch ein Platzhalter (${v}). Bitte den echten Wert eintragen.`);
+    process.exit(1);
+  }
   return v;
 };
 const AUSFUEHREN = opt('ausfuehren') === true;
