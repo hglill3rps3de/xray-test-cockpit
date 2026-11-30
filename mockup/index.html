@@ -270,7 +270,7 @@ function seitePlan(key) {
 /* ---------- Assistent: Testausführung aus einem Test Plan erstellen ---------- */
 let auswahl = null;        // Set der ausgewählten Test-Keys
 let lauf = null;           // Zustand während/nach der Ausführung
-const ZIEL = 'https://kunde.sharepoint.com/sites/EDI-Ausfuehrung/Freigegebene Dokumente/Testlaeufe/';
+const ZIEL = 'https://realcorevv.sharepoint.com/sites/rps-Projektarchiv/Freigegebene Dokumente/rpsProjektarchiv/Testcockpit Rewe/Automatrischeer Import/';
 const heute = '30.11.2026';
 const zielDatei = (r) => `${r.test}_${r.file}`;
 
@@ -298,7 +298,7 @@ function seiteAusfuehren(key) {
       </div>
     </div>
     <table>
-      <thead><tr><th style="width:36px"></th><th>Test</th><th>Titel</th><th>Datei (Schritt 1)</th><th>SharePoint</th></tr></thead>
+      <thead><tr><th style="width:36px"></th><th>Test</th><th>Titel</th><th>Datei (Schritt 1 · Daten)</th><th>SharePoint</th></tr></thead>
       <tbody>${runs.map(r => `
         <tr class="klick ${auswahl.has(r.test) ? '' : 'aus'}" onclick="umschalten('${r.test}')">
           <td><input type="checkbox" ${auswahl.has(r.test) ? 'checked' : ''} onclick="event.stopPropagation();umschalten('${r.test}')"></td>
@@ -323,9 +323,9 @@ function seiteAusfuehren(key) {
   <div class="karte">
     <h2><span class="nr">3</span>Zielordner auf SharePoint</h2>
     <div class="formgrid">
-      <label>Zielordner</label><input value="${ZIEL}">
+      <label>Zielordner</label><div><div class="vorschau mono">${ZIEL}</div><small class="leise">fest vorgegeben</small></div>
       <label></label><label><input type="checkbox" checked> Unterordner je Testausführung anlegen (z. B. <span class="mono">TGTM2-25</span>)</label>
-      <label>Dateiname</label><select><option>&lt;Test-Key&gt;_&lt;Originalname&gt;</option><option>Originalname</option></select>
+      <label>Dateiname</label><div class="mono">&lt;Test-Key&gt;_&lt;Originalname&gt;</div>
       <label>Wenn Datei existiert</label><select><option>Umbenennen (Nummer anhängen)</option><option>Überschreiben</option><option>Überspringen</option></select>
       <label>Vorschau</label><div class="vorschau mono">${ZIEL}TGTM2-25/${zielDatei(runs[0])}</div>
     </div>

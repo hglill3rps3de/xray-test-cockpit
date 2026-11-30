@@ -212,12 +212,22 @@ sequenceDiagram
 
 1. **Tests auswählen:** Alle Tests des Plans erscheinen mit Datei-Link aus Schritt 1 und SharePoint-Prüfung. Vorausgewählt sind nur Tests mit gefundener Datei; der Nutzer kann frei an- und abwählen („Alle“, „Nur mit Datei“, „Keine“).
 2. **Testausführung festlegen:** Titel (Vorschlag: `Testlauf <Plan> – <Datum>`), Testumgebung, Fix Version aus dem Plan. Die neue Execution wird automatisch mit dem Plan verknüpft.
-3. **Zielordner festlegen:** SharePoint-Ordner (Link oder Pfad), optional ein Unterordner je Execution, Namensschema der Kopie und Verhalten bei vorhandener Datei. Eine Vorschau zeigt den Zielpfad.
+3. **Zielordner:** Der Ordner ist **fest vorgegeben** (siehe unten). Optional legt das Cockpit darin einen Unterordner je Execution an. Die Kopie heißt `<Test-Key>_<Originalname>`. Eine Vorschau zeigt den Zielpfad.
 4. **Ausführen:** Das BFF legt die Execution an, verknüpft sie, legt den Ordner an und kopiert die Dateien. Ein Protokoll zeigt jeden Schritt. Tests ohne Link oder Datei werden in die Execution aufgenommen, aber beim Kopieren übersprungen und markiert.
 
-**Woher kommt der Link?** Vor dem Anlegen gibt es noch keinen Test Run, also liest das Cockpit Schritt 1 **des Tests**. Xray kopiert die Schritte beim Anlegen in den Test Run; zum Zeitpunkt der Ablage sind beide Stände gleich (vgl. Hinweis in 4.1).
+**Woher kommt der Link?** Der SharePoint-Link steht im Feld **Daten (Data)** des ersten Schritts (manueller Test). Das Cockpit nimmt den ersten SharePoint-Link aus diesem Feld. Vor dem Anlegen gibt es noch keinen Test Run, also liest das Cockpit Schritt 1 **des Tests**. Xray kopiert die Schritte beim Anlegen in den Test Run; zum Zeitpunkt der Ablage sind beide Stände gleich (vgl. Hinweis in 4.1).
 
 **Warum kopieren?** Die Originaldatei bleibt unverändert. Die Kopie ist die Arbeitsdatei dieser Execution; in Phase 2 setzt das Cockpit dort die Referenznummer (F-07), bevor die Datei an die Testausführung geht.
+
+**Zielordner (fest vorgegeben):**
+
+| | |
+|---|---|
+| Site | `realcorevv.sharepoint.com/sites/rps-Projektarchiv` |
+| Bibliothek | Freigegebene Dokumente (Standardbibliothek der Site) |
+| Ordner | `rpsProjektarchiv/Testcockpit Rewe/Automatrischeer Import` |
+
+Das Cockpit adressiert den Ordner über Site und Pfad, **nicht** über einen Freigabelink: Freigabelinks enthalten einen Zugriffsschlüssel und gehören nicht ins Repository.
 
 **Benötigte Aufrufe (zusätzlich zu 5.5, gegen die Instanz zu verifizieren):**
 
@@ -530,7 +540,7 @@ interface TestCockpitItem {
 ## 12. Offene Fragen
 
 1. ~~Wird Xray Cloud oder Server/DC eingesetzt?~~ → **Xray Cloud** (siehe Kapitel 5). Noch offen: Welche Jira-Projekte außer `TGTM2`? Persönliche Xray-API-Keys sind angelegt; für den Prototyp Variante A. Ab wie vielen Nutzern wechseln wir auf B oder C?
-2. **Wo genau** steht der Datei-Link im ersten Testschritt? Gibt es ein festes Format? Gilt der Stand im Test Run oder im Test?
+2. ~~Wo steht der Datei-Link?~~ → im Feld **Daten** des ersten (manuellen) Schritts. Noch offen: Steht dort nur der Link oder auch Text?
 3. Welches **EDI-Format** wird verwendet? Gibt es eine Spezifikation? In welches **Feld** kommt die Referenznummer, und wie ist sie aufgebaut?
 4. Welche **SharePoint-Site(s)** sind betroffen? Wer genehmigt die App-Registrierung (Kunden-IT)?
 5. Was genau ist die **automatisierte Testausführung**? Über welche Schnittstelle wird übergeben, und wie kommt der Status zurück?
@@ -539,7 +549,7 @@ interface TestCockpitItem {
 8. **Hosting**, Netzwerkzugänge und Anmeldung (Entra ID SSO)?
 9. Soll der Status **nach Xray zurückgeschrieben** werden, und wenn ja, automatisch oder erst nach Bestätigung?
 10. Wer benutzt das Cockpit, und welche Rollen und Rechte braucht es?
-11. **Zielordner für die Testdateien (4.4):** Welche SharePoint-Site und welcher Ordner? Fest vorgegeben oder pro Lauf wählbar? Ein Unterordner je Execution?
-12. **Namensschema und Konflikte:** Dateiname der Kopie (Originalname oder `<Test-Key>_<Originalname>`)? Bei vorhandener Datei umbenennen, überschreiben oder überspringen?
+11. ~~Zielordner?~~ → fest vorgegeben (siehe 4.4). Noch offen: Unterordner je Execution ja/nein?
+12. ~~Dateiname?~~ → `<Test-Key>_<Originalname>`. Noch offen: Bei vorhandener Datei umbenennen (Vorschlag), überschreiben oder überspringen?
 13. Soll der Link auf die **kopierte Datei** in den Test Run zurückgeschrieben werden (z. B. als Kommentar oder Evidence)?
 14. Dürfen alle Nutzer Executions anlegen, oder nur bestimmte Rollen?
