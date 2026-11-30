@@ -242,6 +242,8 @@ Das Cockpit adressiert den Ordner über Site und Pfad, **nicht** über einen Fre
 
 **Rechte:** Der Nutzer braucht in Jira das Recht, Vorgänge im Projekt anzulegen (sein Xray-Key arbeitet mit seinen Rechten). Für SharePoint braucht die App-Registrierung Lese- und **Schreib**rechte: bei `Sites.Selected` die Rolle `write` auf der Ziel-Site, `read` auf der Quell-Site.
 
+**Stand Durchstich (30.11.2026):** Mit `scripts/testausfuehrung.mjs` erfolgreich: Test Plan `TGTM2-3` lesen, Link aus Schritt 1 (Daten) auflösen, Datei auf SharePoint finden, Test Execution `TGTM2-14` anlegen und mit dem Plan verknüpfen. **Blockiert:** Schreiben auf SharePoint mit einem Graph-Explorer-Token. Der Tenant sperrt die Nutzerzustimmung für `Files.ReadWrite.All`. Lösung: App-Registrierung „Test Cockpit“ mit `Sites.Selected` (write auf `rps-Projektarchiv`, read auf die Site der Quelldateien) über die IT. Ordner und Datei für `TGTM2-14` wurden einmalig von Hand angelegt.
+
 **Fehlerfälle:** Schlägt das Kopieren einzelner Dateien fehl, bleibt die Execution bestehen; das Protokoll zeigt die betroffenen Tests, und der Nutzer kann das Kopieren für sie erneut anstoßen. Schlägt bereits das Anlegen der Execution fehl, wird nichts kopiert.
 
 ---
@@ -554,3 +556,4 @@ interface TestCockpitItem {
 12. ~~Dateiname?~~ → `<Test-Key>_<Originalname>`. Noch offen: Bei vorhandener Datei umbenennen (Vorschlag), überschreiben oder überspringen?
 13. Soll der Link auf die **kopierte Datei** in den Test Run zurückgeschrieben werden (z. B. als Kommentar oder Evidence)?
 14. Dürfen alle Nutzer Executions anlegen, oder nur bestimmte Rollen?
+15. **App-Registrierung für SharePoint** (4.4): Wer in der IT legt sie an? Auf welcher Site liegen die EDI-Quelldateien (Leserecht)? Lassen sich Freigabelinks mit `Sites.Selected` direkt auflösen, oder müssen Site und Pfad aus dem Link gelesen werden?
