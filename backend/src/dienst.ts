@@ -1,3 +1,4 @@
+import { runStatusAusSchritten } from './status.js';
 import { config, zielordnerAnzeige } from './config.js';
 import { ediAnpassen, zusammenfassung } from './edi.js';
 import { ApiFehler, mitLimit } from './fehler.js';
@@ -290,7 +291,16 @@ export const echterDienst: Dienst = {
     if (a.kommentar !== undefined) daten.comment = a.kommentar;
     if (a.istErgebnis !== undefined) daten.actualResult = a.istErgebnis;
     const warnungen = await schrittSetzen(xray, runId, stepId, daten);
-    const r = await runStatusLesen(xray, runId).catch(() => undefined);
+    let r = await runStatusLesen(xray, runId).catch(() => undefined);
+    // Nach einer Status-Änderung den Run-Status aus den Schritten ableiten und setzen, falls Xray ihn nicht passend berechnet hat.
+    if (a.status !== undefined && r?.steps?.length) {
+      const namen = (await statusWerte(xray)).run.map((w) => w.name);
+      const soll = runStatusAusSchritten(r.steps.map((st) => st.status?.name), namen);
+      if (soll && soll !== r.status.name) {
+        await runStatusSetzen(xray, runId, soll);
+        r = await runStatusLesen(xray, runId).catch(() => r);
+      }
+    }
     return { status: r?.status.name ?? '', startedOn: r?.startedOn, finishedOn: r?.finishedOn, warnungen };
   },
 

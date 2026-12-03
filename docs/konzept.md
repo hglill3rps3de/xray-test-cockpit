@@ -198,7 +198,7 @@ Aus der Plan-Übersicht führt **„▶ Durchführen“** direkt in den Test Run
 
 - alle Schritte mit Action, Data, Expected Result
 - je Schritt **Status** (Knöpfe mit den Status aus Xray), **tatsächliches Ergebnis** und **Kommentar**
-- für den Test Run **Gesamtstatus** und **Kommentar**; Xray leitet den Status normalerweise aus den Schritten ab
+- für den Test Run **Gesamtstatus** und **Kommentar**. Xray Cloud berechnet den Run-Status bei Änderungen per API nicht zuverlässig neu; das Cockpit leitet ihn daher nach jeder Schritt-Änderung selbst ab (ein Schritt FAILED → FAILED, alle PASSED → PASSED, alle offen → TO DO, sonst EXECUTING) und setzt ihn in Xray
 - „Alle offenen Schritte auf PASSED“, Vor/Zurück und „Weiter zum nächsten Test“, um eine Execution am Stück abzuarbeiten
 
 Jede Änderung wird **sofort in den Test Run in Xray** geschrieben (Status-Klick sofort, Textfelder beim Verlassen des Felds) und mit „✓ in Xray gespeichert“ bestätigt.

@@ -173,7 +173,7 @@ export default function Durchfuehren() {
 
       <div className="karte">
         <h2>Ergebnis des Tests</h2>
-        <p className="leise" style={{ marginTop: 0, fontSize: 13 }}>Xray leitet den Status aus den Schritten ab. Hier kannst du ihn auch direkt setzen.</p>
+        <p className="leise" style={{ marginTop: 0, fontSize: 13 }}>Wird bei jeder Schritt-Änderung aus den Schritten abgeleitet (ein Schritt FAILED → FAILED, alle PASSED → PASSED, sonst EXECUTING bzw. TO DO). Hier kannst du ihn auch direkt setzen.</p>
         <div className="zeile" style={{ marginBottom: 12 }}>
           <StatusWahl werte={sw.run} aktuell={r.status} onWahl={runStatus} gesperrt={!!laufend || !r.runId} />
           {laufend === 'run' && <span className="speicher leise"><span className="spin" /> speichert …</span>}

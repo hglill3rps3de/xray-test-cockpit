@@ -252,8 +252,8 @@ export async function schrittSetzen(x: Xray, runId: string, stepId: string, u: {
 
 /** Aktuellen Status eines Test Runs lesen (Xray leitet ihn ggf. aus den Schritten ab). */
 export async function runStatusLesen(x: Xray, runId: string) {
-  const d = await x.abfrage<{ getTestRunById: { status: { name: string }; startedOn?: string; finishedOn?: string } }>(
-    'query($id: String!) { getTestRunById(id: $id) { status { name } startedOn finishedOn } }',
+  const d = await x.abfrage<{ getTestRunById: { status: { name: string }; startedOn?: string; finishedOn?: string; steps?: { status?: { name: string } }[] } }>(
+    'query($id: String!) { getTestRunById(id: $id) { status { name } startedOn finishedOn steps { status { name } } } }',
     { id: runId },
   );
   return d.getTestRunById;

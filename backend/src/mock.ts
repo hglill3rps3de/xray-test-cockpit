@@ -1,3 +1,4 @@
+import { runStatusAusSchritten } from './status.js';
 import { zielordnerAnzeige, config } from './config.js';
 import { ApiFehler } from './fehler.js';
 import type { Dienst } from './dienst.js';
@@ -41,13 +42,7 @@ const run = (z: TestZeile, status: string, finishedOn?: string): RunZeile => ({
 });
 
 /** Status eines Runs aus den Schritten ableiten (wie Xray Cloud). */
-function abgeleitet(r: RunZeile) {
-  const st = r.steps.map((x) => x.status ?? 'TO DO');
-  if (st.includes('FAILED')) return 'FAILED';
-  if (st.every((x) => x === 'PASSED')) return 'PASSED';
-  if (st.some((x) => x !== 'TO DO')) return 'EXECUTING';
-  return 'TO DO';
-}
+const abgeleitet = (r: RunZeile) => runStatusAusSchritten(r.steps.map((x) => x.status)) ?? r.status;
 function runFinden(runId: string) {
   for (const e of Object.values(executions)) {
     const r = e.runs.find((x) => x.runId === runId);
