@@ -142,3 +142,12 @@
   .p-ok { color: var(--pass); } .p-fehler { color: var(--fail); } .p-manuell, .p-warnung { color: var(--warn); } .p-uebersprungen { color: var(--text-leise); }
   .nutzer a { color: var(--text-leise); }
   button.link { background: none; border: 0; padding: 0; color: var(--blau); cursor: pointer; font: inherit; }
+
+  /* Plan-Übersicht (Overlay): Verlauf früherer Läufe und Auswahlleiste */
+  .verlauf { display: inline-flex; gap: 4px; align-items: center; }
+  .verlauf i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; opacity: .75; }
+  .verlauf i.aktuell { width: 13px; height: 13px; opacity: 1; box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--blau-mittel); }
+  .auswahlleiste { position: sticky; bottom: 12px; z-index: 4; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+    background: var(--weiss); border: 1px solid var(--linie); box-shadow: var(--schatten); border-radius: 999px; padding: 8px 10px 8px 18px; margin: -6px 0 18px; }
+  .auswahlleiste .zaehler { margin-right: auto; }
+  td.mono, td.nowrap { white-space: nowrap; }

@@ -7,7 +7,8 @@ import { envJiraNutzerMerken, jiraFuer, maskiert, Sitzung, xrayFuer } from './si
 import type {
   AusfuehrenAuftrag, AusfuehrenErgebnis, ExecDetail, PlanDetail, ProtokollEintrag, SuchTreffer, TestZeile, ZugangStatus,
 } from './types.js';
-import { executionAnlegen, executionLesen, linkAusDaten, mitPlanVerknuepfen, planLesen, Xray } from './xray.js';
+import { verlaufJeTest } from './overlay.js';
+import { executionAnlegen, executionLesen, linkAusDaten, mitPlanVerknuepfen, planLesen, runsDerExecutions, Xray } from './xray.js';
 
 // Schnittstelle, die das Backend dem Frontend anbietet. Es gibt eine echte Umsetzung (hier)
 // und eine mit Beispieldaten (mock.ts, MOCK=1).
@@ -122,9 +123,21 @@ export const echterDienst: Dienst = {
     const v = await jira.vorgang(key);
     if (!/plan/i.test(v.fields.issuetype.name)) throw new ApiFehler('Cockpit', 400, `${v.key} ist ein "${v.fields.issuetype.name}", kein Test Plan.`);
     const p = await planLesen(xray, v.key);
-    const tests = await mitLimit(p.tests, 6, (t) =>
-      dateiPruefen({ issueId: t.issueId, key: t.jira.key, summary: t.jira.summary, daten: t.steps?.[0]?.data }),
+    // Runs aller Executions des Plans laden; je Test zählt die zuletzt angelegte Execution.
+    const runs = await runsDerExecutions(xray, p.executions.map((e) => e.issueId));
+    const verlauf = verlaufJeTest(
+      p.executions.map((e) => ({
+        key: e.jira.key,
+        erstellt: e.jira.created,
+        runs: runs
+          .filter((r) => r.testExecution.issueId === e.issueId)
+          .map((r) => ({ testIssueId: r.test.issueId, status: r.status.name, startedOn: r.startedOn, finishedOn: r.finishedOn })),
+      })),
     );
+    const tests = await mitLimit(p.tests, 6, async (t) => ({
+      ...(await dateiPruefen({ issueId: t.issueId, key: t.jira.key, summary: t.jira.summary, daten: t.steps?.[0]?.data })),
+      verlauf: verlauf.get(t.issueId) ?? [],
+    }));
     return {
       key: v.key,
       issueId: p.issueId,
@@ -132,7 +145,9 @@ export const echterDienst: Dienst = {
       projekt: v.fields.project.key,
       fixVersions: (v.fields.fixVersions ?? []).map((f) => f.name),
       tests,
-      executions: p.executions.map((e) => ({ key: e.jira.key, summary: e.jira.summary, status: e.jira.status?.name ?? '', updated: e.jira.updated })),
+      executions: p.executions
+        .map((e) => ({ key: e.jira.key, summary: e.jira.summary, status: e.jira.status?.name ?? '', updated: e.jira.updated, erstellt: e.jira.created }))
+        .sort((a, b) => (b.erstellt ?? '').localeCompare(a.erstellt ?? '')),
     };
   },
 

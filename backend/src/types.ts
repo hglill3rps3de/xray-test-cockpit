@@ -1,5 +1,14 @@
 // Gemeinsame Typen für Backend und Frontend (das Frontend importiert sie nur als Typen).
 
+/** Ein Run eines Tests in einer Execution (für die Plan-Übersicht / das Overlay). */
+export interface RunInfo {
+  executionKey: string;
+  executionErstellt?: string;
+  status: string;
+  startedOn?: string;
+  finishedOn?: string;
+}
+
 export type DateiCheck = 'found' | 'not-found' | 'missing-link' | 'unchecked' | 'fehler';
 
 export interface TestZeile {
@@ -13,6 +22,8 @@ export interface TestZeile {
   dateiUrl?: string;
   /** Fehlermeldung, wenn check = 'fehler' */
   checkFehler?: string;
+  /** Nur in der Plan-Übersicht: Runs dieses Tests, neueste Execution zuerst (verlauf[0] = aktueller Stand). */
+  verlauf?: RunInfo[];
 }
 
 export interface Schritt {
@@ -27,6 +38,7 @@ export interface ExecKurz {
   summary: string;
   status: string;
   updated?: string;
+  erstellt?: string;
 }
 
 export interface PlanDetail {

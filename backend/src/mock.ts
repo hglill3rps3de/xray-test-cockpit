@@ -3,6 +3,7 @@ import { ApiFehler } from './fehler.js';
 import type { Dienst } from './dienst.js';
 import { downloadPfad, keyAus } from './dienst.js';
 import { ediAnpassen, zusammenfassung } from './edi.js';
+import { verlaufJeTest } from './overlay.js';
 import type { ExecDetail, PlanDetail, RunZeile, TestZeile } from './types.js';
 
 // Demo-Modus (MOCK=1): Beispieldaten im Speicher, keine Verbindung zu Jira, Xray oder SharePoint.
@@ -38,13 +39,21 @@ const run = (z: TestZeile, status: string, finishedOn?: string): RunZeile => ({ 
 const plaene: Record<string, PlanDetail> = {
   'TGTM2-3': { key: 'TGTM2-3', issueId: '10003', summary: 'Release 2026.12 – EDI Abrechnung', projekt: 'TGTM2', fixVersions: ['2026.12'], tests: TESTS, executions: [] },
 };
-const executions: Record<string, ExecDetail & { plan: string; updated: string }> = {
+const executions: Record<string, ExecDetail & { plan: string; updated: string; erstellt: string }> = {
   'TGTM2-6': {
-    key: 'TGTM2-6', plan: 'TGTM2-3', summary: 'Testlauf INVOIC Abrechnung – Sprint 47', status: 'In Arbeit', fixVersions: ['2026.12'], umgebungen: ['SAP Q01'], updated: '2026-11-20T10:31:00Z',
+    key: 'TGTM2-6', plan: 'TGTM2-3', summary: 'Testlauf INVOIC Abrechnung – Sprint 47', status: 'Erledigt', fixVersions: ['2026.12'], umgebungen: ['SAP Q01'], updated: '2026-11-20T11:02:00Z', erstellt: '2026-11-16T18:29:00Z',
     runs: [
       run(TESTS[0], 'PASSED', '2026-11-20T10:14:00Z'), run(TESTS[1], 'PASSED', '2026-11-20T10:31:00Z'), run(TESTS[2], 'FAILED', '2026-11-20T11:02:00Z'),
-      run(TESTS[3], 'EXECUTING'), run(TESTS[4], 'TO DO'), run(TESTS[5], 'TO DO'), run(TESTS[6], 'TO DO'), run(TESTS[7], 'PASSED', '2026-11-19T15:20:00Z'),
+      run(TESTS[3], 'FAILED', '2026-11-20T11:20:00Z'), run(TESTS[4], 'FAILED', '2026-11-20T11:25:00Z'), run(TESTS[7], 'PASSED', '2026-11-19T15:20:00Z'),
     ],
+  },
+  'TGTM2-7': {
+    key: 'TGTM2-7', plan: 'TGTM2-3', summary: 'Wiederholung Fehlschläge – 1. Runde', status: 'Erledigt', fixVersions: ['2026.12'], umgebungen: ['SAP Q01'], updated: '2026-11-23T17:30:00Z', erstellt: '2026-11-23T17:28:00Z',
+    runs: [run(TESTS[2], 'PASSED', '2026-11-23T17:30:00Z'), run(TESTS[3], 'FAILED', '2026-11-23T17:32:00Z'), run(TESTS[4], 'FAILED', '2026-11-23T17:35:00Z')],
+  },
+  'TGTM2-13': {
+    key: 'TGTM2-13', plan: 'TGTM2-3', summary: 'Wiederholung Fehlschläge – 2. Runde', status: 'In Arbeit', fixVersions: ['2026.12'], umgebungen: ['SAP Q01'], updated: '2026-11-30T09:10:00Z', erstellt: '2026-11-30T09:00:00Z',
+    runs: [run(TESTS[3], 'EXECUTING'), run(TESTS[6], 'TO DO')],
   },
 };
 let naechste = 25;
@@ -62,12 +71,16 @@ const warte = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function planMitExecs(key: string): PlanDetail {
   const p = plaene[key];
   if (!p) throw new ApiFehler('Jira', 404, 'Vorgang nicht gefunden oder keine Berechtigung.');
+  const execs = Object.values(executions).filter((e) => e.plan === key);
+  const verlauf = verlaufJeTest(
+    execs.map((e) => ({ key: e.key, erstellt: e.erstellt, runs: e.runs.map((r) => ({ testIssueId: r.issueId, status: r.status, finishedOn: r.finishedOn })) })),
+  );
   return {
     ...p,
-    executions: Object.values(executions)
-      .filter((e) => e.plan === key)
-      .sort((a, b) => b.updated.localeCompare(a.updated))
-      .map((e) => ({ key: e.key, summary: e.summary, status: e.status, updated: e.updated })),
+    tests: p.tests.map((t) => ({ ...t, verlauf: verlauf.get(t.issueId) ?? [] })),
+    executions: execs
+      .sort((a, b) => b.erstellt.localeCompare(a.erstellt))
+      .map((e) => ({ key: e.key, summary: e.summary, status: e.status, updated: e.updated, erstellt: e.erstellt })),
   };
 }
 
@@ -114,7 +127,7 @@ export const mockDienst: Dienst = {
     const key = `TGTM2-${naechste++}`;
     executions[key] = {
       key, plan: planKey, summary: a.titel, status: 'Offen', fixVersions: p.fixVersions, umgebungen: a.umgebung ? [a.umgebung] : [],
-      updated: new Date().toISOString(), runs: auswahl.map((z) => run(z, 'TO DO')),
+      updated: new Date().toISOString(), erstellt: new Date().toISOString(), runs: auswahl.map((z) => run(z, 'TO DO')),
     };
     const zielPfad = `${config.sharepoint.zielOrdner}${a.unterordner ? '/' + key : ''}`;
     return {

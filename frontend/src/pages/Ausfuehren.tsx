@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, type AusfuehrenErgebnis, type ProtokollStatus } from '../api';
 import { useZugang } from '../App';
 import { Brot, Datei, DateiCheckAnzeige, FehlerBox, jiraLink, Laden } from '../components/ui';
@@ -12,6 +12,8 @@ export default function Ausfuehren() {
   const { key = '' } = useParams();
   const z = useZugang();
   const qc = useQueryClient();
+  const [such] = useSearchParams();
+  const vorauswahl = such.get('tests')?.split(',').filter(Boolean);
   const plan = useQuery({ queryKey: ['plan', key], queryFn: () => api.plan(key) });
   const [auswahl, setAuswahl] = useState<Set<string> | null>(null);
   const [titel, setTitel] = useState('');
@@ -20,10 +22,11 @@ export default function Ausfuehren() {
 
   useEffect(() => {
     if (plan.data && auswahl === null) {
-      setAuswahl(new Set(plan.data.tests.filter((t) => t.check === 'found').map((t) => t.key)));
+      // Vorauswahl aus der Plan-Übersicht (?tests=…), sonst alle Tests mit gültiger Datei
+      setAuswahl(new Set(vorauswahl?.length ? vorauswahl : plan.data.tests.filter((t) => t.check === 'found').map((t) => t.key)));
       setTitel(`Testlauf ${plan.data.summary} – ${heute()}`);
     }
-  }, [plan.data, auswahl]);
+  }, [plan.data, auswahl, vorauswahl]);
 
   const lauf = useMutation({
     mutationFn: () => api.ausfuehren(key, { testKeys: [...auswahl!], titel, umgebung, unterordner }),

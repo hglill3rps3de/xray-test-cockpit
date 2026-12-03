@@ -91,7 +91,7 @@ export interface XTest {
 
 export async function planLesen(x: Xray, key: string) {
   const tests: XTest[] = [];
-  let kopf: { issueId: string; testExecutions: { results: { issueId: string; jira: { key: string; summary: string; status?: { name: string }; updated?: string } }[] } } | undefined;
+  let kopf: { issueId: string; testExecutions: { results: { issueId: string; jira: { key: string; summary: string; status?: { name: string }; updated?: string; created?: string } }[] } } | undefined;
   for (let start = 0; ; start += 100) {
     const d = await x.abfrage<{ getTestPlans: { results: any[] } }>(
       `query($jql: String, $start: Int) {
@@ -103,7 +103,7 @@ export async function planLesen(x: Xray, key: string) {
               results { issueId jira(fields: ["key", "summary"]) steps { id action data result } }
             }
             testExecutions(limit: 100) {
-              results { issueId jira(fields: ["key", "summary", "status", "updated"]) }
+              results { issueId jira(fields: ["key", "summary", "status", "updated", "created"]) }
             }
           }
         }
@@ -117,6 +117,26 @@ export async function planLesen(x: Xray, key: string) {
     if (tests.length >= p.tests.total || p.tests.results.length === 0) break;
   }
   return { issueId: kopf!.issueId, tests, executions: kopf!.testExecutions.results };
+}
+
+/** Alle Runs der angegebenen Executions (ohne Schritte), seitenweise. */
+export async function runsDerExecutions(x: Xray, execIssueIds: string[]) {
+  const runs: { status: { name: string }; startedOn?: string; finishedOn?: string; test: { issueId: string }; testExecution: { issueId: string } }[] = [];
+  if (!execIssueIds.length) return runs;
+  for (let start = 0; ; start += 100) {
+    const d = await x.abfrage<{ getTestRuns: { total: number; results: typeof runs } }>(
+      `query($ids: [String], $start: Int) {
+        getTestRuns(testExecIssueIds: $ids, start: $start, limit: 100) {
+          total
+          results { status { name } startedOn finishedOn test { issueId } testExecution { issueId } }
+        }
+      }`,
+      { ids: execIssueIds, start },
+    );
+    runs.push(...d.getTestRuns.results);
+    if (runs.length >= d.getTestRuns.total || d.getTestRuns.results.length === 0) break;
+  }
+  return runs;
 }
 
 export interface XRun {

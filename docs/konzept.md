@@ -180,6 +180,18 @@ xray-test-cockpit/
 └── docs/
 ```
 
+### 4.3a Plan-Übersicht als „Overlay“ über Xray
+
+Bei jedem Fehler wird eine **neue Test Execution** angelegt. Damit man nicht durch viele Executions klicken muss, ist der **Test Plan die Grundlage** der Übersicht (`/plans/:key`):
+
+- **Eine Zeile je Test des Plans.** Angezeigt wird der Run aus der **zuletzt angelegten Test Execution, die diesen Test enthält** (Jira-Feld `created`; bei Gleichstand die höhere Key-Nummer). Die Angaben einer Zeile können also aus unterschiedlichen Executions stammen; die Spalte „Aus Execution“ zeigt, woher.
+- Ein neu eingeplanter Test steht auf **TO DO**, bis er ausgeführt wurde. Tests, die in keiner Execution vorkommen, erscheinen als **„nie ausgeführt“**.
+- **Verlauf:** frühere Läufe als farbige Punkte (neueste links).
+- Kopf mit Fortschritt und Kennzahlen auf Basis des aktuellen Stands; Filter (nicht bestanden, FAIL, TO DO, nie ausgeführt, Datei-Probleme).
+- **Auswahl direkt in der Übersicht** (z. B. „Alle nicht bestandenen“, „Nur FAIL“) und daraus eine neue Testausführung erstellen (weiter wie in 4.4).
+
+Datenquelle: Xray `getTestPlans … testExecutions` (inkl. `created`) und `getTestRuns(testExecIssueIds: …)` für alle Executions des Plans; die Zuordnung „neueste Execution je Test“ macht das Backend (`backend/src/overlay.ts`).
+
 ### 4.4 Testausführung aus einem Test Plan erstellen (Phase 1b)
 
 Die Tests sollen über das Cockpit abgewickelt werden. Dafür legt das Cockpit selbst eine Test Execution an und stellt die Testdateien in einem eigenen SharePoint-Ordner bereit. Das ist der **erste schreibende Schritt** (in Jira/Xray und SharePoint).
