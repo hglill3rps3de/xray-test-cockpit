@@ -1,4 +1,5 @@
 import { runStatusAusSchritten } from './status.js';
+import { kopfAnfuegen, zeitstempel, type KopfFeldId } from './kopf.js';
 import { config, zielordnerAnzeige } from './config.js';
 import { ediAnpassen, zusammenfassung } from './edi.js';
 import { ApiFehler, mitLimit } from './fehler.js';
@@ -11,7 +12,7 @@ import type {
 } from './types.js';
 import { verlaufJeTest } from './overlay.js';
 import {
-  executionAnlegen, executionLesen, linkAusDaten, mitPlanVerknuepfen, planLesen, runKommentarSetzen, runsDerExecutions, runStatusLesen,
+  executionAnlegen, executionLesen, linkAusDaten, mitPlanVerknuepfen, planLesen, runKommentarLesen, runKommentarSetzen, runsDerExecutions, runStatusLesen,
   runStatusSetzen, schrittSetzen, statusWerte, Xray,
 } from './xray.js';
 
@@ -31,6 +32,8 @@ export interface Dienst {
   statusWerte(s: Sitzung): Promise<StatusWerte>;
   runStatus(s: Sitzung, runId: string, status: string): Promise<RunStand>;
   runKommentar(s: Sitzung, runId: string, kommentar: string): Promise<void>;
+  /** Angabe zum Testlauf als neuen Eintrag mit Zeitstempel oben in den Run-Kommentar schreiben; liefert den neuen Kommentar. */
+  kopfEintrag(s: Sitzung, runId: string, feld: KopfFeldId, wert: string): Promise<{ kommentar: string }>;
   schritt(s: Sitzung, runId: string, stepId: string, a: SchrittAenderung): Promise<RunStand & { warnungen: string[] }>;
 }
 
@@ -282,6 +285,15 @@ export const echterDienst: Dienst = {
 
   async runKommentar(s, runId, kommentar) {
     await runKommentarSetzen(brauchtXray(s), runId, kommentar);
+  },
+
+  async kopfEintrag(s, runId, feld, wert) {
+    const xray = brauchtXray(s);
+    // immer frisch aus Xray lesen, damit nichts überschrieben wird, was inzwischen dort eingetragen wurde
+    const alt = await runKommentarLesen(xray, runId);
+    const kommentar = kopfAnfuegen(alt, feld, wert, zeitstempel(), jiraFuer(s)?.nutzer);
+    await runKommentarSetzen(xray, runId, kommentar);
+    return { kommentar };
   },
 
   async schritt(s, runId, stepId, a) {

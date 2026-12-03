@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type PlanDetail, type TestZeile } from '../api';
 import { useZugang } from '../App';
 import { Badge, Brot, Datei, DateiCheckAnzeige, datum, FehlerBox, jiraLink, Laden, statusKlasse } from '../components/ui';
-import { KOPF_ALLE, kopfFeldSpeichern, kopfLesen, ZellenFeld } from '../components/kopf';
+import { KOPF_ALLE, kopfFeldSpeichern, kopfLesen, vonText, ZellenFeld } from '../components/kopf';
 import { zuletztMerken } from './Start';
 
 // Overlay über Xray: eine Zeile je Test des Plans mit dem Stand aus der zuletzt
@@ -128,17 +128,22 @@ export default function Plan() {
       ...alt,
       tests: alt.tests.map((x) => (x.key !== testKey || !x.verlauf?.length ? x : { ...x, verlauf: [{ ...x.verlauf[0], kommentar: text }, ...x.verlauf.slice(1)] })),
     });
-  const kommentarAusCache = (testKey: string) => qc.getQueryData<PlanDetail>(['plan', key])?.tests.find((x) => x.key === testKey)?.verlauf?.[0]?.kommentar;
 
   const zelle = (id: string, t: TestZeile): ReactNode => {
     const a = t.verlauf?.[0];
     if (id.startsWith('kopf:')) {
       const f = KOPF_ALLE.find((x) => 'kopf:' + x.id === id)!;
       if (!a?.runId) return <span className="leise">–</span>;
+      const k = kopfLesen(a.kommentar);
+      const von = vonText(k.von[f.id]);
+      const anzahl = k.eintraege.filter((e) => e.feld === f.id).length;
       return (
-        <ZellenFeld wert={kopfLesen(a.kommentar)[f.id] ?? ''} datum={f.datum} mehrzeilig={f.id === 'kommentar'}
-          titel={`${f.label} – wird in den Kommentar des Test Runs in ${a.executionKey} geschrieben`}
-          onSpeichern={(v) => kopfFeldSpeichern(a.runId!, () => kommentarAusCache(t.key), f.id, v, (k) => kommentarImCache(t.key, k))} />
+        <>
+          <ZellenFeld wert={k.aktuell[f.id] ?? ''} datum={f.datum} mehrzeilig={f.id === 'kommentar'}
+            titel={`${f.label}${von ? ` – zuletzt ${von}` : ''}${anzahl > 1 ? ` (${anzahl} Einträge)` : ''}. Neuer Wert wird mit Datum/Uhrzeit im Test Run in ${a.executionKey} ergänzt.`}
+            onSpeichern={(v) => kopfFeldSpeichern(a.runId!, f.id, v, (text) => kommentarImCache(t.key, text))} />
+          {f.id === 'kommentar' && von && <small className="leise zellen-von">{von}{anzahl > 1 && ` · ${anzahl} Einträge`}</small>}
+        </>
       );
     }
     switch (id) {
@@ -208,7 +213,7 @@ export default function Plan() {
         <div className="kopf" style={{ marginBottom: 12, alignItems: 'center' }}>
           <p className="leise" style={{ margin: 0, fontSize: 13, flex: 1 }}>
             Je Test der Stand aus der zuletzt angelegten Test Execution, die ihn enthält. Die Punkte zeigen die früheren Läufe (neueste links).
-            Blaue Felder kannst du direkt ausfüllen – sie landen im Kommentar des Test Runs in Xray.
+            Blaue Felder kannst du direkt ausfüllen: Ein neuer Wert wird mit Datum und Uhrzeit im Kommentar des Test Runs in Xray ergänzt, alte Werte bleiben erhalten. Angezeigt wird jeweils der neueste.
           </p>
           <SpaltenWahl spalten={spalten} setSpalten={setSpalten} />
         </div>

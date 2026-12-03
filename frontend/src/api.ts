@@ -42,6 +42,8 @@ export const api = {
     anfrage<RunStand>(`/runs/${encodeURIComponent(runId)}/status`, { method: 'PUT', body: JSON.stringify({ status }) }),
   runKommentar: (runId: string, kommentar: string) =>
     anfrage(`/runs/${encodeURIComponent(runId)}/kommentar`, { method: 'PUT', body: JSON.stringify({ kommentar }) }),
+  kopfEintrag: (runId: string, feld: string, wert: string) =>
+    anfrage<{ kommentar: string }>(`/runs/${encodeURIComponent(runId)}/kopf`, { method: 'POST', body: JSON.stringify({ feld, wert }) }),
   schritt: (runId: string, stepId: string, a: SchrittAenderung) =>
     anfrage<RunStand & { warnungen: string[] }>(`/runs/${encodeURIComponent(runId)}/schritte/${encodeURIComponent(stepId)}`, { method: 'PUT', body: JSON.stringify(a) }),
 };

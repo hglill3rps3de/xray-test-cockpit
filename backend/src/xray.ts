@@ -250,6 +250,12 @@ export async function schrittSetzen(x: Xray, runId: string, stepId: string, u: {
   return d.updateTestRunStep.warnings ?? [];
 }
 
+/** Kommentar eines Test Runs frisch aus Xray lesen. */
+export async function runKommentarLesen(x: Xray, runId: string) {
+  const d = await x.abfrage<{ getTestRunById: { comment?: string } }>('query($id: String!) { getTestRunById(id: $id) { comment } }', { id: runId });
+  return d.getTestRunById?.comment ?? '';
+}
+
 /** Aktuellen Status eines Test Runs lesen (Xray leitet ihn ggf. aus den Schritten ab). */
 export async function runStatusLesen(x: Xray, runId: string) {
   const d = await x.abfrage<{ getTestRunById: { status: { name: string }; startedOn?: string; finishedOn?: string; steps?: { status?: { name: string } }[] } }>(

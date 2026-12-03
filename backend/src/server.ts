@@ -6,6 +6,7 @@ import { ApiFehler } from './fehler.js';
 import { mockDienst } from './mock.js';
 import { sitzungHolen } from './sitzung.js';
 import type { AusfuehrenAuftrag } from './types.js';
+import { istKopfFeld } from './kopf.js';
 
 const dienst = config.mock ? mockDienst : echterDienst;
 // Logger ohne Request-Bodies: Zugangsdaten dürfen nie im Protokoll landen.
@@ -105,6 +106,14 @@ app.put<{ Params: { run: string }; Body: { status?: string } }>('/api/runs/:run/
 app.put<{ Params: { run: string }; Body: { kommentar?: string } }>('/api/runs/:run/kommentar', async (req, rep) => {
   await dienst.runKommentar(sitzung(req, rep), runIdPruefen(req.params.run), String(req.body?.kommentar ?? ''));
   return { ok: true };
+});
+
+app.post<{ Params: { run: string }; Body: { feld?: string; wert?: string } }>('/api/runs/:run/kopf', async (req, rep) => {
+  const { feld, wert } = req.body ?? {};
+  if (!feld || !istKopfFeld(feld)) throw new ApiFehler('Cockpit', 400, `Unbekanntes Feld: ${feld}`);
+  if (typeof wert !== 'string' || !wert.trim()) throw new ApiFehler('Cockpit', 400, 'Leere Werte werden nicht gespeichert.');
+  if (wert.length > 4000) throw new ApiFehler('Cockpit', 400, 'Text zu lang (max. 4000 Zeichen).');
+  return dienst.kopfEintrag(sitzung(req, rep), runIdPruefen(req.params.run), feld, wert);
 });
 
 app.put<{ Params: { run: string; schritt: string }; Body: { status?: string; kommentar?: string; istErgebnis?: string } }>(

@@ -1,4 +1,5 @@
 import { runStatusAusSchritten } from './status.js';
+import { kopfAnfuegen, zeitstempel } from './kopf.js';
 import { zielordnerAnzeige, config } from './config.js';
 import { ApiFehler } from './fehler.js';
 import type { Dienst } from './dienst.js';
@@ -68,7 +69,7 @@ const executions: Record<string, ExecDetail & { plan: string; updated: string; e
   },
   'TGTM2-13': {
     key: 'TGTM2-13', plan: 'TGTM2-3', summary: 'Wiederholung Fehlschläge – 2. Runde', status: 'In Arbeit', fixVersions: ['2026.12'], umgebungen: ['SAP Q01'], updated: '2026-11-30T09:10:00Z', erstellt: '2026-11-30T09:00:00Z',
-    runs: [{ ...run(TESTS[3], 'EXECUTING'), kommentar: 'Paket OSIS Nummer: 880112\nIDoc: 0000000123456\nDatum: 2026-11-30\nBeleg Status: in Prüfung\n\nWarte auf Rückmeldung Buchhaltung' }, run(TESTS[6], 'TO DO')],
+    runs: [{ ...run(TESTS[3], 'EXECUTING'), kommentar: '[30.11.2026 10:15 · Demo-Nutzer] Beleg Status: in Prüfung\n\n[30.11.2026 09:40 · Demo-Nutzer] Kommentar: Warte auf Rückmeldung Buchhaltung\n\n[30.11.2026 09:30 · Demo-Nutzer] IDoc: 0000000123456\n\n[30.11.2026 09:20 · Demo-Nutzer] Datum: 2026-11-30\n\nPaket OSIS Nummer: 880112' }, run(TESTS[6], 'TO DO')],
   },
 };
 let naechste = 25;
@@ -177,6 +178,12 @@ export const mockDienst: Dienst = {
   async runKommentar(_s, runId, kommentar) {
     await warte(200);
     runFinden(runId).kommentar = kommentar;
+  },
+  async kopfEintrag(_s, runId, feld, wert) {
+    await warte(200);
+    const r = runFinden(runId);
+    r.kommentar = kopfAnfuegen(r.kommentar, feld, wert, zeitstempel(), 'Demo-Nutzer');
+    return { kommentar: r.kommentar };
   },
   async schritt(_s, runId, stepId, a) {
     await warte(200);

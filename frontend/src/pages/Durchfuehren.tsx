@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type ExecDetail, type RunZeile, type Schritt, type StatusWert } from '../api';
 import { useZugang } from '../App';
 import { runStatusAusSchritten } from '../../../backend/src/status';
-import { KOPF_FELDER, kopfFeldSpeichern, kopfLesen } from '../components/kopf';
+import { KOPF_FELDER, kopfFeldSpeichern, kopfLesen, LABEL_KOPF, vonText } from '../components/kopf';
 import { Badge, Brot, Datei, DateiCheckAnzeige, datum, FehlerBox, jiraLink, Laden, statusKlasse } from '../components/ui';
 
 // Durchführung eines Tests: Schritte abarbeiten, Status, Ist-Ergebnis und Kommentare
@@ -33,13 +33,14 @@ function StatusWahl({ werte, aktuell, onWahl, gesperrt }: { werte: StatusWert[];
 }
 
 /** Textfeld, das beim Verlassen speichert, wenn sich etwas geändert hat. */
-function TextFeld({ label, wert, onSpeichern, zeilen = 2, platzhalter, art = 'mehrzeilig' }: { label: string; wert: string; onSpeichern: (v: string) => Promise<unknown>; zeilen?: number; platzhalter?: string; art?: 'mehrzeilig' | 'text' | 'date' }) {
+function TextFeld({ label, wert, onSpeichern, zeilen = 2, platzhalter, art = 'mehrzeilig', nieLeer, zusatz }: { label: string; wert: string; onSpeichern: (v: string) => Promise<unknown>; zeilen?: number; platzhalter?: string; art?: 'mehrzeilig' | 'text' | 'date'; nieLeer?: boolean; zusatz?: string }) {
   const [text, setText] = useState(wert);
   const [gespeichert, setGespeichert] = useState(wert);
   const [zustand, setZustand] = useState<Speichern>('ruhe');
   const [fehler, setFehler] = useState<string>();
   useEffect(() => { setText(wert); setGespeichert(wert); }, [wert]);
   const speichern = async () => {
+    if (nieLeer && !text.trim()) { setText(gespeichert); return; } // leeren löscht nichts – alter Wert bleibt
     if (text === gespeichert) return;
     setZustand('laeuft');
     try {
@@ -53,12 +54,43 @@ function TextFeld({ label, wert, onSpeichern, zeilen = 2, platzhalter, art = 'me
   };
   return (
     <label className="textfeld">
-      <span>{label} <SpeicherHinweis zustand={text !== gespeichert && zustand !== 'laeuft' ? 'ruhe' : zustand} fehler={fehler} />{text !== gespeichert && zustand !== 'laeuft' && <span className="leise speicher">● ungespeichert</span>}</span>
+      <span>{label}{zusatz && <small className="zusatz"> · {zusatz}</small>} <SpeicherHinweis zustand={text !== gespeichert && zustand !== 'laeuft' ? 'ruhe' : zustand} fehler={fehler} />{text !== gespeichert && zustand !== 'laeuft' && <span className="leise speicher">● ungespeichert</span>}</span>
       {art === 'mehrzeilig'
         ? <textarea rows={zeilen} value={text} placeholder={platzhalter} onChange={(e) => setText(e.target.value)} onBlur={speichern} />
         : <input type={art} value={text} placeholder={platzhalter} onChange={(e) => setText(e.target.value)} onBlur={speichern}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />}
     </label>
+  );
+}
+
+/** Kommentar: zeigt den neuesten, neuer Text wird per Knopf als weiterer Eintrag ergänzt. */
+function NeuerKommentar({ letzter, von, onSpeichern }: { letzter?: string; von: string; onSpeichern: (v: string) => Promise<unknown> }) {
+  const [text, setText] = useState('');
+  const [zustand, setZustand] = useState<Speichern>('ruhe');
+  const [fehler, setFehler] = useState<string>();
+  const speichern = async () => {
+    if (!text.trim()) return;
+    setZustand('laeuft');
+    try {
+      await onSpeichern(text);
+      setText('');
+      setZustand('ok');
+    } catch (e) {
+      setFehler((e as Error).message);
+      setZustand('fehler');
+    }
+  };
+  return (
+    <div className="textfeld">
+      <span>Kommentar <SpeicherHinweis zustand={zustand} fehler={fehler} /></span>
+      {letzter && <div className="letzter-kommentar"><small className="leise">Aktuell{von && ` · ${von}`}</small><div>{letzter}</div></div>}
+      <textarea rows={3} value={text} placeholder="Neuer Kommentar – wird mit Datum und Uhrzeit ergänzt, der bisherige bleibt im Verlauf"
+        onChange={(e) => { setText(e.target.value); if (zustand !== 'laeuft') setZustand('ruhe'); }} />
+      <div className="zeile" style={{ marginTop: 6 }}>
+        <button className="btn klein" disabled={!text.trim() || zustand === 'laeuft'} onClick={speichern}>Kommentar hinzufügen</button>
+        {text.trim() && <span className="leise speicher">● noch nicht gespeichert</span>}
+      </div>
+    </div>
   );
 }
 
@@ -120,8 +152,8 @@ export default function Durchfuehren() {
   const abweichung = !!soll && !!r.runId && statusKlasse(soll) !== statusKlasse(r.status);
 
   const kopf = kopfLesen(r.kommentar);
-  // immer den neuesten Stand aus dem Cache nehmen, damit schnell nacheinander gespeicherte Felder sich nicht überschreiben
-  const aktuellerKommentar = () => qc.getQueryData<ExecDetail>(['execution', key])?.runs.find((x) => x.key === testKey)?.kommentar;
+  const kopfSpeichern = (feld: Parameters<typeof kopfFeldSpeichern>[1]) => (v: string) =>
+    kopfFeldSpeichern(r.runId!, feld, v, (text) => runAendern({ kommentar: text }));
 
   const offene = r.steps.filter((st) => statusKlasse(st.status ?? 'TO DO') === 'TODO' || statusKlasse(st.status ?? '') === 'EXECUTING');
   const passed = sw.schritt.find((w) => statusKlasse(w.name) === 'PASS')?.name ?? 'PASSED';
@@ -199,15 +231,26 @@ export default function Durchfuehren() {
         </div>
         {r.runId && (
           <>
-            <p className="leise" style={{ margin: '0 0 8px', fontSize: 13 }}>Diese Angaben stehen im Kommentar des Test Runs in Xray (je Feld eine Zeile „Bezeichnung: Wert“, darunter der Kommentar).</p>
+            <p className="leise" style={{ margin: '0 0 8px', fontSize: 13 }}>Diese Angaben stehen im Kommentar des Test Runs in Xray. Ein neuer Wert wird mit Datum, Uhrzeit und Name oben ergänzt – nichts wird überschrieben. Angezeigt wird der neueste Wert.</p>
             <div className="kopf-raster">
               {KOPF_FELDER.map((f) => (
-                <TextFeld key={f.id} label={f.label} art={'datum' in f && f.datum ? 'date' : 'text'} wert={kopf[f.id] ?? ''}
-                  onSpeichern={(v) => kopfFeldSpeichern(r.runId!, aktuellerKommentar, f.id, v, (k) => runAendern({ kommentar: k }))} />
+                <TextFeld key={f.id} label={f.label} art={'datum' in f && f.datum ? 'date' : 'text'} wert={kopf.aktuell[f.id] ?? ''} nieLeer
+                  zusatz={vonText(kopf.von[f.id])} onSpeichern={kopfSpeichern(f.id)} />
               ))}
             </div>
-            <TextFeld label="Kommentar" zeilen={3} wert={kopf.kommentar ?? ''} platzhalter="Zusammenfassung, Fehlerbild, Ticket-Nummer …"
-              onSpeichern={(v) => kopfFeldSpeichern(r.runId!, aktuellerKommentar, 'kommentar', v, (k) => runAendern({ kommentar: k }))} />
+            <NeuerKommentar letzter={kopf.aktuell.kommentar} von={vonText(kopf.von.kommentar)} onSpeichern={kopfSpeichern('kommentar')} />
+            {kopf.eintraege.length > 0 && (
+              <div className="kopf-verlauf">
+                <h3>Verlauf <small className="leise">({kopf.eintraege.length} Einträge, neueste zuerst)</small></h3>
+                {kopf.eintraege.map((e, i) => (
+                  <div key={i} className={`kv-zeile ${e.feld === 'kommentar' ? 'kv-kommentar' : ''}`}>
+                    <span className="kv-zeit">{vonText(e) || 'ohne Zeitstempel'}</span>
+                    <b>{LABEL_KOPF[e.feld]}</b>
+                    <span className="kv-wert">{e.wert}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </>
         )}
       </div>

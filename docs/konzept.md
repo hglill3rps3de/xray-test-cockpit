@@ -218,18 +218,19 @@ Es wird mit dem Xray-Key des Nutzers geschrieben, in Xray erscheint die Änderun
 Je Test Run gibt es feste Angaben, die im **Kommentar des Test Runs in Xray** gespeichert werden:
 Kommentar, Paket OSIS Nummer, Paket IDoc, Paket Datum, Paket Variante, IDoc, OSIS Nummer, Datum, Beleg Status.
 
-Format im Kommentar (lesbar in Xray, vom Cockpit wieder auslesbar; leere Felder entfallen, Datum als JJJJ-MM-TT):
+**Nichts wird überschrieben oder gelöscht.** Jede neue Angabe wird als eigener Eintrag mit Datum, Uhrzeit und Name **oben** im Kommentar ergänzt; der bisherige Text bleibt unverändert darunter stehen. Vor dem Schreiben liest das Backend den Kommentar frisch aus Xray, damit auch dort zwischenzeitlich Eingetragenes erhalten bleibt. Leere Werte werden nicht gespeichert (ein geleertes Feld zeigt wieder den letzten Wert).
 
 ```
-Paket OSIS Nummer: 880112
-IDoc: 0000000123456
-Datum: 2026-11-30
-Beleg Status: gebucht
+[03.12.2026 14:32 · Jakob Knüttel] IDoc: 0000000123456
 
-Freier Kommentar, auch mehrzeilig
+[03.12.2026 14:10 · Jakob Knüttel] Kommentar: Warte auf Rückmeldung
+Buchhaltung meldet sich morgen
+
+Beleg Status: in Prüfung        ← ältere Angaben ohne Zeitstempel werden ebenfalls gelesen
 ```
 
-Ausfüllbar auf der Durchführungsseite und direkt in der Plan-Übersicht (blaue Spalten, gespeichert beim Verlassen des Felds in den Run des aktuellen Stands). Wer den Kommentar in Xray von Hand ändert, sollte das Format beibehalten; unbekannte Zeilen landen im freien Kommentar.
+Einträge sind durch eine Leerzeile getrennt; Datum als JJJJ-MM-TT; Zeit in deutscher Zeit (Europe/Berlin).
+Angezeigt wird je Feld immer der **neueste** Wert – in der Plan-Übersicht (blaue Spalten, Zeitpunkt als Tooltip bzw. beim Kommentar darunter) und auf der Durchführungsseite. Dort gibt es zusätzlich den vollständigen **Verlauf** aller Einträge und einen Knopf „Kommentar hinzufügen“.
 
 #### Spalten der Plan-Übersicht
 

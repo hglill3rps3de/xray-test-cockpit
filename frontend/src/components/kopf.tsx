@@ -1,25 +1,24 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { KOPF_FELDER, kopfLesen, kopfSchreiben, type KopfFeldId } from '../../../backend/src/kopf';
+import { KOPF_FELDER, kopfLesen, type KopfFeldId, type KopfStand } from '../../../backend/src/kopf';
 
-export { KOPF_FELDER, kopfLesen, type KopfFeldId };
+export { KOPF_FELDER, kopfLesen, type KopfFeldId, type KopfStand };
 
 export const KOPF_ALLE: { id: KopfFeldId; label: string; datum?: boolean }[] = [{ id: 'kommentar', label: 'Kommentar' }, ...KOPF_FELDER];
+export const LABEL_KOPF = Object.fromEntries(KOPF_ALLE.map((f) => [f.id, f.label])) as Record<KopfFeldId, string>;
+
+/** "zuletzt 03.12.2026 14:32 · Name" */
+export const vonText = (v?: { zeit?: string; wer?: string }) => (v?.zeit ? `${v.zeit}${v.wer ? ` · ${v.wer}` : ''}` : v ? 'ohne Zeitstempel' : '');
 
 const warteschlange = new Map<string, Promise<unknown>>();
 
 /**
- * Ein Feld im Kopf-Kommentar ändern und den ganzen Kommentar in den Test Run schreiben.
- * Änderungen am selben Run laufen nacheinander; `aktuell` liest den Kommentar erst, wenn die Änderung dran ist,
- * und `fertig` legt das Ergebnis ab, bevor die nächste startet. So überschreiben sich schnell getippte Felder nicht.
+ * Neue Angabe als Eintrag mit Datum/Uhrzeit oben in den Run-Kommentar schreiben (nichts wird überschrieben).
+ * Änderungen am selben Run laufen nacheinander; `fertig` erhält den neuen Kommentartext.
  */
-export function kopfFeldSpeichern(runId: string, aktuell: () => string | undefined, feld: KopfFeldId, wert: string, fertig: (text: string) => void) {
+export function kopfFeldSpeichern(runId: string, feld: KopfFeldId, wert: string, fertig: (text: string) => void) {
   const vorher = warteschlange.get(runId) ?? Promise.resolve();
-  const job = vorher.catch(() => undefined).then(async () => {
-    const text = kopfSchreiben({ ...kopfLesen(aktuell()), [feld]: wert });
-    await api.runKommentar(runId, text);
-    fertig(text);
-  });
+  const job = vorher.catch(() => undefined).then(async () => fertig((await api.kopfEintrag(runId, feld, wert)).kommentar));
   warteschlange.set(runId, job);
   return job;
 }
@@ -36,6 +35,7 @@ export function ZellenFeld({ wert, datum, mehrzeilig, onSpeichern, titel }: {
   const [fehler, setFehler] = useState<string>();
   useEffect(() => { setText(wert); setGespeichert(wert); }, [wert]);
   const speichern = async () => {
+    if (!text.trim()) { setText(gespeichert); return; } // leeren löscht nichts – alter Wert bleibt
     if (text === gespeichert) return;
     setZustand('laeuft');
     try {

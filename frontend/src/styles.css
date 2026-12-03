@@ -202,3 +202,14 @@
   .zellenfeld.z-fehler { border-color: var(--fail); background: var(--fail-bg); }
   .kopf-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }
   .kopf-raster input { width: 100%; font: inherit; padding: 7px 9px; border: 1px solid var(--linie); border-radius: 8px; }
+  .zellen-von { display: block; font-size: 11px; margin-top: 2px; white-space: nowrap; }
+  .textfeld .zusatz { text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .kopf-verlauf { margin-top: 16px; border-top: 1px dashed var(--linie); padding-top: 12px; }
+  .kopf-verlauf h3 { font-size: 13px; color: var(--blau); margin: 0 0 8px; }
+  .kv-zeile { display: grid; grid-template-columns: 210px 150px 1fr; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--blau-hell); font-size: 13px; }
+  .kv-zeit { color: var(--text-leise); white-space: nowrap; }
+  .kv-wert { white-space: pre-wrap; }
+  .kv-kommentar { background: #fafcfe; }
+  @media (max-width: 700px) { .kv-zeile { grid-template-columns: 1fr; gap: 2px; } }
+  .letzter-kommentar { background: var(--blau-hell); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; white-space: pre-wrap; }
+  .letzter-kommentar small { display: block; margin-bottom: 2px; }
