@@ -151,3 +151,28 @@
     background: var(--weiss); border: 1px solid var(--linie); box-shadow: var(--schatten); border-radius: 999px; padding: 8px 10px 8px 18px; margin: -6px 0 18px; }
   .auswahlleiste .zaehler { margin-right: auto; }
   td.mono, td.nowrap { white-space: nowrap; }
+
+  /* Durchführung */
+  .statuswahl { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .statuswahl button { font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .02em; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--linie); background: #fff; color: var(--text-leise); }
+  .statuswahl button:hover:not(:disabled) { border-color: var(--blau-mittel); }
+  .statuswahl button:disabled { cursor: wait; opacity: .6; }
+  .statuswahl button.an.sw-PASS { background: var(--pass); border-color: var(--pass); color: #fff; }
+  .statuswahl button.an.sw-FAIL { background: var(--fail); border-color: var(--fail); color: #fff; }
+  .statuswahl button.an.sw-EXECUTING { background: var(--exec); border-color: var(--exec); color: #fff; }
+  .statuswahl button.an.sw-TODO, .statuswahl button.an.sw-ANDERE { background: var(--todo); border-color: var(--todo); color: #fff; }
+  .schritt { border-left: 5px solid var(--linie); }
+  .schritt.s-PASS { border-left-color: var(--pass); } .schritt.s-FAIL { border-left-color: var(--fail); } .schritt.s-EXECUTING { border-left-color: var(--exec); }
+  .schritt-kopf { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .schritt-inhalt { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; font-size: 13.5px; }
+  .schritt-inhalt b, .textfeld > span { display: block; font-size: 11px; color: var(--text-leise); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; margin-bottom: 4px; }
+  .vorformat { white-space: pre-wrap; word-break: break-word; }
+  .schritt-doku { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--linie); }
+  .textfeld { display: block; }
+  .textfeld textarea { width: 100%; font: inherit; padding: 9px 12px; border: 1px solid var(--linie); border-radius: 8px; resize: vertical; }
+  .textfeld textarea:focus { outline: 2px solid var(--blau-mittel); border-color: var(--blau); }
+  .speicher { font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 500; margin-left: 6px; display: inline-flex; align-items: center; gap: 6px; }
+  .speicher .spin { width: 11px; height: 11px; }
+  @media (max-width: 800px) { .schritt-inhalt, .schritt-doku { grid-template-columns: 1fr; } }
+  .btn.klein { padding: 5px 12px; font-size: 12.5px; white-space: nowrap; }

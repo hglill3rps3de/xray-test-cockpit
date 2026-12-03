@@ -34,7 +34,27 @@ const schritte = (z: TestZeile, status: string) => [
   { action: 'IDoc in SAP prüfen (WE02)', data: 'Nachrichtentyp INVOIC', result: 'IDoc-Status 53', status },
   { action: 'Abrechnungsbeleg prüfen', data: '', result: 'Beleg mit korrekten Beträgen angelegt', status: status === 'PASSED' ? 'PASSED' : 'TO DO' },
 ];
-const run = (z: TestZeile, status: string, finishedOn?: string): RunZeile => ({ ...z, status, finishedOn, steps: schritte(z, status) });
+let runZaehler = 0;
+const run = (z: TestZeile, status: string, finishedOn?: string): RunZeile => ({
+  ...z, runId: `run-${++runZaehler}`, status, kommentar: '', finishedOn,
+  steps: schritte(z, status).map((st, i) => ({ ...st, id: `run-${runZaehler}-s${i + 1}`, kommentar: '', istErgebnis: '' })),
+});
+
+/** Status eines Runs aus den Schritten ableiten (wie Xray Cloud). */
+function abgeleitet(r: RunZeile) {
+  const st = r.steps.map((x) => x.status ?? 'TO DO');
+  if (st.includes('FAILED')) return 'FAILED';
+  if (st.every((x) => x === 'PASSED')) return 'PASSED';
+  if (st.some((x) => x !== 'TO DO')) return 'EXECUTING';
+  return 'TO DO';
+}
+function runFinden(runId: string) {
+  for (const e of Object.values(executions)) {
+    const r = e.runs.find((x) => x.runId === runId);
+    if (r) return r;
+  }
+  throw new ApiFehler('Xray', 404, 'Test Run nicht gefunden.');
+}
 
 const plaene: Record<string, PlanDetail> = {
   'TGTM2-3': { key: 'TGTM2-3', issueId: '10003', summary: 'Release 2026.12 – EDI Abrechnung', projekt: 'TGTM2', fixVersions: ['2026.12'], tests: TESTS, executions: [] },
@@ -144,6 +164,39 @@ export const mockDienst: Dienst = {
         ),
       ],
     };
+  },
+  async statusWerte() {
+    return {
+      run: [{ name: 'TO DO' }, { name: 'EXECUTING' }, { name: 'PASSED', final: true }, { name: 'FAILED', final: true }, { name: 'ABORTED', final: true }],
+      schritt: [{ name: 'TO DO' }, { name: 'EXECUTING' }, { name: 'PASSED' }, { name: 'FAILED' }],
+    };
+  },
+  async runStatus(_s, runId, status) {
+    await warte(200);
+    const r = runFinden(runId);
+    r.status = status;
+    r.startedOn ??= new Date().toISOString();
+    if (['PASSED', 'FAILED', 'ABORTED'].includes(status)) r.finishedOn = new Date().toISOString();
+    return { status: r.status, startedOn: r.startedOn, finishedOn: r.finishedOn };
+  },
+  async runKommentar(_s, runId, kommentar) {
+    await warte(200);
+    runFinden(runId).kommentar = kommentar;
+  },
+  async schritt(_s, runId, stepId, a) {
+    await warte(200);
+    const r = runFinden(runId);
+    const st = r.steps.find((x) => x.id === stepId);
+    if (!st) throw new ApiFehler('Xray', 404, 'Schritt nicht gefunden.');
+    if (a.status !== undefined) st.status = a.status;
+    if (a.kommentar !== undefined) st.kommentar = a.kommentar;
+    if (a.istErgebnis !== undefined) st.istErgebnis = a.istErgebnis;
+    if (a.status !== undefined) {
+      r.status = abgeleitet(r);
+      r.startedOn ??= new Date().toISOString();
+      if (['PASSED', 'FAILED'].includes(r.status)) r.finishedOn = new Date().toISOString();
+    }
+    return { status: r.status, startedOn: r.startedOn, finishedOn: r.finishedOn, warnungen: [] };
   },
   async dateiAngepasst(_s, planKey, executionKey, testKey) {
     const z = TESTS.find((x) => x.key === testKey);

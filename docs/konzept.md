@@ -192,6 +192,27 @@ Bei jedem Fehler wird eine **neue Test Execution** angelegt. Damit man nicht dur
 
 Datenquelle: Xray `getTestPlans … testExecutions` (inkl. `created`) und `getTestRuns(testExecIssueIds: …)` für alle Executions des Plans; die Zuordnung „neueste Execution je Test“ macht das Backend (`backend/src/overlay.ts`).
 
+### 4.3b Tests im Cockpit durchführen und dokumentieren
+
+Aus der Plan-Übersicht führt **„▶ Durchführen“** direkt in den Test Run der Execution, aus der der aktuelle Stand stammt (`/executions/:key/tests/:testKey`). Dort:
+
+- alle Schritte mit Action, Data, Expected Result
+- je Schritt **Status** (Knöpfe mit den Status aus Xray), **tatsächliches Ergebnis** und **Kommentar**
+- für den Test Run **Gesamtstatus** und **Kommentar**; Xray leitet den Status normalerweise aus den Schritten ab
+- „Alle offenen Schritte auf PASSED“, Vor/Zurück und „Weiter zum nächsten Test“, um eine Execution am Stück abzuarbeiten
+
+Jede Änderung wird **sofort in den Test Run in Xray** geschrieben (Status-Klick sofort, Textfelder beim Verlassen des Felds) und mit „✓ in Xray gespeichert“ bestätigt.
+
+| Zweck | Xray GraphQL (gegen die Instanz zu verifizieren) |
+|---|---|
+| Verfügbare Status | `getStatuses`, `getStepStatuses` (Fallback: TO DO, EXECUTING, PASSED, FAILED) |
+| Schritt: Status, Ist-Ergebnis, Kommentar | `updateTestRunStep(testRunId, stepId, updateData: { status, actualResult, comment })` |
+| Run-Status | `updateTestRunStatus(id, status)` |
+| Run-Kommentar | `updateTestRunComment(id, comment)` |
+| Run-Status nach Änderung lesen | `getTestRunById(id) { status startedOn finishedOn }` |
+
+Es wird mit dem Xray-Key des Nutzers geschrieben, in Xray erscheint die Änderung also unter seinem Namen.
+
 ### 4.4 Testausführung aus einem Test Plan erstellen (Phase 1b)
 
 Die Tests sollen über das Cockpit abgewickelt werden. Dafür legt das Cockpit selbst eine Test Execution an und stellt die Testdateien in einem eigenen SharePoint-Ordner bereit. Das ist der **erste schreibende Schritt** (in Jira/Xray und SharePoint).
@@ -384,7 +405,7 @@ Zu beachten:
 | F-12 | SAP über die Referenznummer abfragen: IDoc-Nummer und IDoc-Status |
 | F-13 | Abrechnungsbelegnummer ermitteln und anzeigen |
 | F-14 | Status- und Fehlermeldungen aus SAP anzeigen |
-| F-15 | Optional: Ergebnis als Test-Run-Status bzw. Kommentar nach Xray zurückschreiben |
+| F-15 | Optional: Ergebnis als Test-Run-Status bzw. Kommentar nach Xray zurückschreiben – **manuell bereits möglich** (Durchführung, 4.3b) |
 | F-16 | Optional: Abfrage automatisch wiederholen (Polling), bis ein Endstatus erreicht ist |
 
 ---

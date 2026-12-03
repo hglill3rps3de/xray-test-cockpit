@@ -142,9 +142,11 @@ export async function runsDerExecutions(x: Xray, execIssueIds: string[]) {
 export interface XRun {
   id: string;
   status: { name: string };
+  comment?: string;
+  startedOn?: string;
   finishedOn?: string;
   test: { issueId: string; jira: { key: string; summary: string } };
-  steps: { id: string; action: string; data: string; result: string; status?: { name: string } }[];
+  steps: { id: string; action: string; data: string; result: string; status?: { name: string }; comment?: string; actualResult?: string }[];
 }
 
 export async function executionLesen(x: Xray, key: string) {
@@ -162,9 +164,11 @@ export async function executionLesen(x: Xray, key: string) {
               results {
                 id
                 status { name }
+                comment
+                startedOn
                 finishedOn
                 test { issueId jira(fields: ["key", "summary"]) }
-                steps { id action data result status { name } }
+                steps { id action data result status { name } comment actualResult }
               }
             }
           }
@@ -207,6 +211,52 @@ export async function mitPlanVerknuepfen(x: Xray, planIssueId: string, execIssue
     { issueId: planIssueId, ids: [execIssueId] },
   );
   return d.addTestExecutionsToTestPlan;
+}
+
+// ---------------- Durchführung: Status und Dokumentation zurückschreiben ----------------
+
+const STANDARD_STATUS = ['TO DO', 'EXECUTING', 'PASSED', 'FAILED'].map((name) => ({ name }));
+
+/** Verfügbare Status aus Xray; bei Fehler die Standardstatus von Xray Cloud. */
+export async function statusWerte(x: Xray) {
+  try {
+    const d = await x.abfrage<{ getStatuses: { name: string; color?: string; final?: boolean }[]; getStepStatuses: { name: string; color?: string }[] }>(
+      'query { getStatuses { name color final } getStepStatuses { name color } }',
+    );
+    return {
+      run: d.getStatuses.map((s) => ({ name: s.name, farbe: s.color, final: s.final })),
+      schritt: d.getStepStatuses.map((s) => ({ name: s.name, farbe: s.color })),
+    };
+  } catch {
+    return { run: STANDARD_STATUS, schritt: STANDARD_STATUS };
+  }
+}
+
+export async function runStatusSetzen(x: Xray, runId: string, status: string) {
+  await x.abfrage('mutation($id: String!, $status: String!) { updateTestRunStatus(id: $id, status: $status) }', { id: runId, status });
+}
+
+export async function runKommentarSetzen(x: Xray, runId: string, kommentar: string) {
+  await x.abfrage('mutation($id: String!, $comment: String!) { updateTestRunComment(id: $id, comment: $comment) }', { id: runId, comment: kommentar });
+}
+
+export async function schrittSetzen(x: Xray, runId: string, stepId: string, u: { status?: string; comment?: string; actualResult?: string }) {
+  const d = await x.abfrage<{ updateTestRunStep: { warnings?: string[] } }>(
+    `mutation($runId: String!, $stepId: String!, $data: UpdateTestRunStepInput!) {
+      updateTestRunStep(testRunId: $runId, stepId: $stepId, updateData: $data) { warnings }
+    }`,
+    { runId, stepId, data: u },
+  );
+  return d.updateTestRunStep.warnings ?? [];
+}
+
+/** Aktuellen Status eines Test Runs lesen (Xray leitet ihn ggf. aus den Schritten ab). */
+export async function runStatusLesen(x: Xray, runId: string) {
+  const d = await x.abfrage<{ getTestRunById: { status: { name: string }; startedOn?: string; finishedOn?: string } }>(
+    'query($id: String!) { getTestRunById(id: $id) { status { name } startedOn finishedOn } }',
+    { id: runId },
+  );
+  return d.getTestRunById;
 }
 
 /** Ersten SharePoint-Link aus einem Text holen (reiner Text, Markdown [x](url) oder Jira-Wiki [x|url]). */

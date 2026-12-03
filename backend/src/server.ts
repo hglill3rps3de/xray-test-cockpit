@@ -85,5 +85,37 @@ app.get<{ Params: { plan: string; exec: string; test: string } }>('/api/plans/:p
     .send(d.inhalt);
 });
 
+// ---- Durchführung: Dokumentation in den Test Run schreiben ----
+app.get('/api/status-werte', (req, rep) => dienst.statusWerte(sitzung(req, rep)));
+
+const runIdPruefen = (id: string) => {
+  if (!/^[\w:-]{1,64}$/.test(id)) throw new ApiFehler('Cockpit', 400, 'Ungültige Test-Run-ID.');
+  return id;
+};
+
+app.put<{ Params: { run: string }; Body: { status?: string } }>('/api/runs/:run/status', async (req, rep) => {
+  if (!req.body?.status?.trim()) throw new ApiFehler('Cockpit', 400, 'Status fehlt.');
+  return dienst.runStatus(sitzung(req, rep), runIdPruefen(req.params.run), req.body.status.trim());
+});
+
+app.put<{ Params: { run: string }; Body: { kommentar?: string } }>('/api/runs/:run/kommentar', async (req, rep) => {
+  await dienst.runKommentar(sitzung(req, rep), runIdPruefen(req.params.run), String(req.body?.kommentar ?? ''));
+  return { ok: true };
+});
+
+app.put<{ Params: { run: string; schritt: string }; Body: { status?: string; kommentar?: string; istErgebnis?: string } }>(
+  '/api/runs/:run/schritte/:schritt',
+  async (req, rep) => {
+    const b = req.body ?? {};
+    const a = {
+      status: typeof b.status === 'string' && b.status.trim() ? b.status.trim() : undefined,
+      kommentar: typeof b.kommentar === 'string' ? b.kommentar : undefined,
+      istErgebnis: typeof b.istErgebnis === 'string' ? b.istErgebnis : undefined,
+    };
+    if (a.status === undefined && a.kommentar === undefined && a.istErgebnis === undefined) throw new ApiFehler('Cockpit', 400, 'Nichts zu ändern.');
+    return dienst.schritt(sitzung(req, rep), runIdPruefen(req.params.run), runIdPruefen(req.params.schritt), a);
+  },
+);
+
 await app.listen({ port: config.port, host: '127.0.0.1' });
 app.log.info(config.mock ? 'Demo-Modus mit Beispieldaten (MOCK=1)' : `Jira: ${config.jiraBaseUrl ?? '(JIRA_BASE_URL fehlt)'}`);

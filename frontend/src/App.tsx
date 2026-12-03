@@ -8,7 +8,7 @@ import Einstellungen from './pages/Einstellungen';
 import Execution from './pages/Execution';
 import Plan from './pages/Plan';
 import Start from './pages/Start';
-import TestDetail from './pages/TestDetail';
+import Durchfuehren from './pages/Durchfuehren';
 
 export const useZugang = () => useQuery({ queryKey: ['zugang'], queryFn: api.zugang, staleTime: 5 * 60_000 });
 
@@ -48,7 +48,7 @@ export default function App() {
           <Route path="/plans/:key" element={<MitZugang><Plan /></MitZugang>} />
           <Route path="/plans/:key/ausfuehren" element={<MitZugang><Ausfuehren /></MitZugang>} />
           <Route path="/executions/:key" element={<MitZugang><Execution /></MitZugang>} />
-          <Route path="/executions/:key/tests/:testKey" element={<MitZugang><TestDetail /></MitZugang>} />
+          <Route path="/executions/:key/tests/:testKey" element={<MitZugang><Durchfuehren /></MitZugang>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

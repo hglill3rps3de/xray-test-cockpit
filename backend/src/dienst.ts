@@ -5,10 +5,14 @@ import { Jira } from './jira.js';
 import * as sp from './sharepoint.js';
 import { envJiraNutzerMerken, jiraFuer, maskiert, Sitzung, xrayFuer } from './sitzung.js';
 import type {
+  RunZeile, SchrittAenderung, StatusWerte,
   AusfuehrenAuftrag, AusfuehrenErgebnis, ExecDetail, PlanDetail, ProtokollEintrag, SuchTreffer, TestZeile, ZugangStatus,
 } from './types.js';
 import { verlaufJeTest } from './overlay.js';
-import { executionAnlegen, executionLesen, linkAusDaten, mitPlanVerknuepfen, planLesen, runsDerExecutions, Xray } from './xray.js';
+import {
+  executionAnlegen, executionLesen, linkAusDaten, mitPlanVerknuepfen, planLesen, runKommentarSetzen, runsDerExecutions, runStatusLesen,
+  runStatusSetzen, schrittSetzen, statusWerte, Xray,
+} from './xray.js';
 
 // Schnittstelle, die das Backend dem Frontend anbietet. Es gibt eine echte Umsetzung (hier)
 // und eine mit Beispieldaten (mock.ts, MOCK=1).
@@ -22,7 +26,15 @@ export interface Dienst {
   ausfuehren(s: Sitzung, planKey: string, a: AusfuehrenAuftrag): Promise<AusfuehrenErgebnis>;
   /** Testdatei laden und für Plan + Execution anpassen (BGM, UNB, UNZ). */
   dateiAngepasst(s: Sitzung, planKey: string, executionKey: string, testKey: string): Promise<{ name: string; inhalt: Buffer }>;
+  // Durchführung: Dokumentation in den Test Run in Xray zurückschreiben
+  statusWerte(s: Sitzung): Promise<StatusWerte>;
+  runStatus(s: Sitzung, runId: string, status: string): Promise<RunStand>;
+  runKommentar(s: Sitzung, runId: string, kommentar: string): Promise<void>;
+  schritt(s: Sitzung, runId: string, stepId: string, a: SchrittAenderung): Promise<RunStand & { warnungen: string[] }>;
 }
+
+/** Stand eines Test Runs nach einer Änderung (Xray leitet den Status ggf. aus den Schritten ab). */
+export type RunStand = Pick<RunZeile, 'status' | 'startedOn' | 'finishedOn'>;
 
 export const downloadPfad = (planKey: string, execKey: string, testKey: string) =>
   `/api/plans/${planKey}/executions/${execKey}/dateien/${testKey}`;
@@ -159,9 +171,14 @@ export const echterDienst: Dienst = {
     const e = await executionLesen(xray, v.key);
     const runs = await mitLimit(e.runs, 6, async (r) => ({
       ...(await dateiPruefen({ issueId: r.test.issueId, key: r.test.jira.key, summary: r.test.jira.summary, daten: r.steps?.[0]?.data })),
+      runId: r.id,
       status: r.status.name,
+      kommentar: r.comment ?? '',
+      startedOn: r.startedOn,
       finishedOn: r.finishedOn,
-      steps: (r.steps ?? []).map((st) => ({ action: st.action, data: st.data, result: st.result, status: st.status?.name })),
+      steps: (r.steps ?? []).map((st) => ({
+        id: st.id, action: st.action, data: st.data, result: st.result, status: st.status?.name, kommentar: st.comment ?? '', istErgebnis: st.actualResult ?? '',
+      })),
     }));
     return {
       key: v.key,
@@ -249,6 +266,32 @@ export const echterDienst: Dienst = {
       }
     }
     return { executionKey: teKey, zielPfad, protokoll };
+  },
+
+  async statusWerte(s) {
+    return statusWerte(brauchtXray(s));
+  },
+
+  async runStatus(s, runId, status) {
+    const xray = brauchtXray(s);
+    await runStatusSetzen(xray, runId, status);
+    const r = await runStatusLesen(xray, runId).catch(() => undefined);
+    return { status: r?.status.name ?? status, startedOn: r?.startedOn, finishedOn: r?.finishedOn };
+  },
+
+  async runKommentar(s, runId, kommentar) {
+    await runKommentarSetzen(brauchtXray(s), runId, kommentar);
+  },
+
+  async schritt(s, runId, stepId, a) {
+    const xray = brauchtXray(s);
+    const daten: { status?: string; comment?: string; actualResult?: string } = {};
+    if (a.status !== undefined) daten.status = a.status;
+    if (a.kommentar !== undefined) daten.comment = a.kommentar;
+    if (a.istErgebnis !== undefined) daten.actualResult = a.istErgebnis;
+    const warnungen = await schrittSetzen(xray, runId, stepId, daten);
+    const r = await runStatusLesen(xray, runId).catch(() => undefined);
+    return { status: r?.status.name ?? '', startedOn: r?.startedOn, finishedOn: r?.finishedOn, warnungen };
   },
 
   async dateiAngepasst(s, planKey, executionKey, testKey) {

@@ -27,10 +27,32 @@ export interface TestZeile {
 }
 
 export interface Schritt {
+  /** Xray-ID des Schritts im Test Run (zum Zurückschreiben) */
+  id?: string;
   action: string;
   data: string;
   result: string;
   status?: string;
+  kommentar?: string;
+  istErgebnis?: string;
+}
+
+/** Ein in Xray verfügbarer Status (für Test Runs bzw. Schritte). */
+export interface StatusWert {
+  name: string;
+  farbe?: string;
+  final?: boolean;
+}
+export interface StatusWerte {
+  run: StatusWert[];
+  schritt: StatusWert[];
+}
+
+/** Änderung an einem Schritt eines Test Runs (nur gesetzte Felder werden geschrieben). */
+export interface SchrittAenderung {
+  status?: string;
+  kommentar?: string;
+  istErgebnis?: string;
 }
 
 export interface ExecKurz {
@@ -52,7 +74,11 @@ export interface PlanDetail {
 }
 
 export interface RunZeile extends TestZeile {
+  /** Xray-ID des Test Runs (zum Zurückschreiben) */
+  runId?: string;
   status: string;
+  kommentar?: string;
+  startedOn?: string;
   finishedOn?: string;
   steps: Schritt[];
 }

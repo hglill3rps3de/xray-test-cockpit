@@ -107,7 +107,7 @@ export default function Plan() {
           <thead>
             <tr>
               <th style={{ width: 36 }}><input type="checkbox" checked={alleSichtbarenGewaehlt} onChange={sichtbareUmschalten} title="Alle sichtbaren auswählen" /></th>
-              <th>Test</th><th>Titel</th><th>Aktueller Status</th><th>Aus Execution</th><th>Ausgeführt</th><th>Verlauf</th><th>Datei (Schritt 1)</th><th>SharePoint</th>
+              <th>Test</th><th>Titel</th><th>Aktueller Status</th><th>Aus Execution</th><th>Ausgeführt</th><th>Verlauf</th><th>Datei (Schritt 1)</th><th>SharePoint</th><th />
             </tr>
           </thead>
           <tbody>
@@ -133,10 +133,13 @@ export default function Plan() {
                   </td>
                   <td><Datei name={t.dateiName} url={t.dateiUrl} link={t.link} /></td>
                   <td><DateiCheckAnzeige check={t.check} titel={t.checkFehler} /></td>
+                  <td>
+                    {a && <Link className="btn klein" to={`/executions/${a.executionKey}/tests/${t.key}`} onClick={(e) => e.stopPropagation()} title={`In ${a.executionKey} durchführen und dokumentieren`}>▶ Durchführen</Link>}
+                  </td>
                 </tr>
               );
             })}
-            {!liste.length && <tr><td colSpan={9} className="leise">Keine Tests für diesen Filter.</td></tr>}
+            {!liste.length && <tr><td colSpan={10} className="leise">Keine Tests für diesen Filter.</td></tr>}
           </tbody>
         </table>
       </div>

@@ -1,6 +1,8 @@
 import type {
-  AusfuehrenAuftrag, AusfuehrenErgebnis, ExecDetail, PlanDetail, SuchTreffer, ZugangStatus,
+  AusfuehrenAuftrag, AusfuehrenErgebnis, ExecDetail, PlanDetail, RunZeile, SchrittAenderung, StatusWerte, SuchTreffer, ZugangStatus,
 } from '../../backend/src/types';
+
+export type RunStand = Pick<RunZeile, 'status' | 'startedOn' | 'finishedOn'>;
 
 export type * from '../../backend/src/types';
 
@@ -34,4 +36,12 @@ export const api = {
   execution: (key: string) => anfrage<ExecDetail>('/executions/' + encodeURIComponent(key)),
   ausfuehren: (planKey: string, a: AusfuehrenAuftrag) =>
     anfrage<AusfuehrenErgebnis>(`/plans/${encodeURIComponent(planKey)}/ausfuehrungen`, { method: 'POST', body: JSON.stringify(a) }),
+  // Durchführung
+  statusWerte: () => anfrage<StatusWerte>('/status-werte'),
+  runStatus: (runId: string, status: string) =>
+    anfrage<RunStand>(`/runs/${encodeURIComponent(runId)}/status`, { method: 'PUT', body: JSON.stringify({ status }) }),
+  runKommentar: (runId: string, kommentar: string) =>
+    anfrage(`/runs/${encodeURIComponent(runId)}/kommentar`, { method: 'PUT', body: JSON.stringify({ kommentar }) }),
+  schritt: (runId: string, stepId: string, a: SchrittAenderung) =>
+    anfrage<RunStand & { warnungen: string[] }>(`/runs/${encodeURIComponent(runId)}/schritte/${encodeURIComponent(stepId)}`, { method: 'PUT', body: JSON.stringify(a) }),
 };
