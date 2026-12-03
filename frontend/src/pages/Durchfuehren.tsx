@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type ExecDetail, type RunZeile, type Schritt, type StatusWert } from '../api';
 import { useZugang } from '../App';
 import { runStatusAusSchritten } from '../../../backend/src/status';
+import { KOPF_FELDER, kopfFeldSpeichern, kopfLesen } from '../components/kopf';
 import { Badge, Brot, Datei, DateiCheckAnzeige, datum, FehlerBox, jiraLink, Laden, statusKlasse } from '../components/ui';
 
 // Durchführung eines Tests: Schritte abarbeiten, Status, Ist-Ergebnis und Kommentare
@@ -32,7 +33,7 @@ function StatusWahl({ werte, aktuell, onWahl, gesperrt }: { werte: StatusWert[];
 }
 
 /** Textfeld, das beim Verlassen speichert, wenn sich etwas geändert hat. */
-function TextFeld({ label, wert, onSpeichern, zeilen = 2, platzhalter }: { label: string; wert: string; onSpeichern: (v: string) => Promise<unknown>; zeilen?: number; platzhalter?: string }) {
+function TextFeld({ label, wert, onSpeichern, zeilen = 2, platzhalter, art = 'mehrzeilig' }: { label: string; wert: string; onSpeichern: (v: string) => Promise<unknown>; zeilen?: number; platzhalter?: string; art?: 'mehrzeilig' | 'text' | 'date' }) {
   const [text, setText] = useState(wert);
   const [gespeichert, setGespeichert] = useState(wert);
   const [zustand, setZustand] = useState<Speichern>('ruhe');
@@ -53,7 +54,10 @@ function TextFeld({ label, wert, onSpeichern, zeilen = 2, platzhalter }: { label
   return (
     <label className="textfeld">
       <span>{label} <SpeicherHinweis zustand={text !== gespeichert && zustand !== 'laeuft' ? 'ruhe' : zustand} fehler={fehler} />{text !== gespeichert && zustand !== 'laeuft' && <span className="leise speicher">● ungespeichert</span>}</span>
-      <textarea rows={zeilen} value={text} placeholder={platzhalter} onChange={(e) => setText(e.target.value)} onBlur={speichern} />
+      {art === 'mehrzeilig'
+        ? <textarea rows={zeilen} value={text} placeholder={platzhalter} onChange={(e) => setText(e.target.value)} onBlur={speichern} />
+        : <input type={art} value={text} placeholder={platzhalter} onChange={(e) => setText(e.target.value)} onBlur={speichern}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />}
     </label>
   );
 }
@@ -114,6 +118,10 @@ export default function Durchfuehren() {
   // Passt der Run-Status in Xray nicht zu den Schritten (z. B. PASSED, obwohl ein Schritt noch offen ist)?
   const soll = runStatusAusSchritten(r.steps.map((st) => st.status), sw.run.map((w) => w.name));
   const abweichung = !!soll && !!r.runId && statusKlasse(soll) !== statusKlasse(r.status);
+
+  const kopf = kopfLesen(r.kommentar);
+  // immer den neuesten Stand aus dem Cache nehmen, damit schnell nacheinander gespeicherte Felder sich nicht überschreiben
+  const aktuellerKommentar = () => qc.getQueryData<ExecDetail>(['execution', key])?.runs.find((x) => x.key === testKey)?.kommentar;
 
   const offene = r.steps.filter((st) => statusKlasse(st.status ?? 'TO DO') === 'TODO' || statusKlasse(st.status ?? '') === 'EXECUTING');
   const passed = sw.schritt.find((w) => statusKlasse(w.name) === 'PASS')?.name ?? 'PASSED';
@@ -183,15 +191,24 @@ export default function Durchfuehren() {
       ))}
 
       <div className="karte">
-        <h2>Ergebnis des Tests</h2>
+        <h2>Ergebnis und Angaben zum Testlauf</h2>
         <p className="leise" style={{ marginTop: 0, fontSize: 13 }}>Wird bei jeder Schritt-Änderung aus den Schritten abgeleitet (ein Schritt FAILED → FAILED, alle PASSED → PASSED, sonst EXECUTING bzw. TO DO). Hier kannst du ihn auch direkt setzen.</p>
         <div className="zeile" style={{ marginBottom: 12 }}>
           <StatusWahl werte={sw.run} aktuell={r.status} onWahl={runStatus} gesperrt={!!laufend || !r.runId} />
           {laufend === 'run' && <span className="speicher leise"><span className="spin" /> speichert …</span>}
         </div>
         {r.runId && (
-          <TextFeld label="Kommentar zum Testlauf" zeilen={3} wert={r.kommentar ?? ''} platzhalter="Zusammenfassung, Fehlerbild, Ticket-Nummer …"
-            onSpeichern={async (v) => { await api.runKommentar(r.runId!, v); runAendern({ kommentar: v }); }} />
+          <>
+            <p className="leise" style={{ margin: '0 0 8px', fontSize: 13 }}>Diese Angaben stehen im Kommentar des Test Runs in Xray (je Feld eine Zeile „Bezeichnung: Wert“, darunter der Kommentar).</p>
+            <div className="kopf-raster">
+              {KOPF_FELDER.map((f) => (
+                <TextFeld key={f.id} label={f.label} art={'datum' in f && f.datum ? 'date' : 'text'} wert={kopf[f.id] ?? ''}
+                  onSpeichern={(v) => kopfFeldSpeichern(r.runId!, aktuellerKommentar, f.id, v, (k) => runAendern({ kommentar: k }))} />
+              ))}
+            </div>
+            <TextFeld label="Kommentar" zeilen={3} wert={kopf.kommentar ?? ''} platzhalter="Zusammenfassung, Fehlerbild, Ticket-Nummer …"
+              onSpeichern={(v) => kopfFeldSpeichern(r.runId!, aktuellerKommentar, 'kommentar', v, (k) => runAendern({ kommentar: k }))} />
+          </>
         )}
       </div>
 

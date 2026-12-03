@@ -121,14 +121,14 @@ export async function planLesen(x: Xray, key: string) {
 
 /** Alle Runs der angegebenen Executions (ohne Schritte), seitenweise. */
 export async function runsDerExecutions(x: Xray, execIssueIds: string[]) {
-  const runs: { status: { name: string }; startedOn?: string; finishedOn?: string; test: { issueId: string }; testExecution: { issueId: string } }[] = [];
+  const runs: { id: string; comment?: string; status: { name: string }; startedOn?: string; finishedOn?: string; test: { issueId: string }; testExecution: { issueId: string } }[] = [];
   if (!execIssueIds.length) return runs;
   for (let start = 0; ; start += 100) {
     const d = await x.abfrage<{ getTestRuns: { total: number; results: typeof runs } }>(
       `query($ids: [String], $start: Int) {
         getTestRuns(testExecIssueIds: $ids, start: $start, limit: 100) {
           total
-          results { status { name } startedOn finishedOn test { issueId } testExecution { issueId } }
+          results { id comment status { name } startedOn finishedOn test { issueId } testExecution { issueId } }
         }
       }`,
       { ids: execIssueIds, start },

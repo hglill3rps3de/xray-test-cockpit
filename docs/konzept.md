@@ -213,6 +213,28 @@ Jede Änderung wird **sofort in den Test Run in Xray** geschrieben (Status-Klick
 
 Es wird mit dem Xray-Key des Nutzers geschrieben, in Xray erscheint die Änderung also unter seinem Namen.
 
+#### Angaben zum Testlauf (Kopf-Kommentar)
+
+Je Test Run gibt es feste Angaben, die im **Kommentar des Test Runs in Xray** gespeichert werden:
+Kommentar, Paket OSIS Nummer, Paket IDoc, Paket Datum, Paket Variante, IDoc, OSIS Nummer, Datum, Beleg Status.
+
+Format im Kommentar (lesbar in Xray, vom Cockpit wieder auslesbar; leere Felder entfallen, Datum als JJJJ-MM-TT):
+
+```
+Paket OSIS Nummer: 880112
+IDoc: 0000000123456
+Datum: 2026-11-30
+Beleg Status: gebucht
+
+Freier Kommentar, auch mehrzeilig
+```
+
+Ausfüllbar auf der Durchführungsseite und direkt in der Plan-Übersicht (blaue Spalten, gespeichert beim Verlassen des Felds in den Run des aktuellen Stands). Wer den Kommentar in Xray von Hand ändert, sollte das Format beibehalten; unbekannte Zeilen landen im freien Kommentar.
+
+#### Spalten der Plan-Übersicht
+
+Über „☰ Spalten“ lassen sich Spalten ein-/ausblenden und umsortieren; die Einstellung wird je Browser gespeichert.
+
 ### 4.4 Testausführung aus einem Test Plan erstellen (Phase 1b)
 
 Die Tests sollen über das Cockpit abgewickelt werden. Dafür legt das Cockpit selbst eine Test Execution an und stellt die Testdateien in einem eigenen SharePoint-Ordner bereit. Das ist der **erste schreibende Schritt** (in Jira/Xray und SharePoint).

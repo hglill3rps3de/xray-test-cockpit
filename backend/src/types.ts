@@ -7,6 +7,10 @@ export interface RunInfo {
   status: string;
   startedOn?: string;
   finishedOn?: string;
+  /** Xray-ID des Test Runs (zum Zurückschreiben) */
+  runId?: string;
+  /** Kommentar des Test Runs (Kopf-Kommentar mit den Feldern aus kopf.ts) */
+  kommentar?: string;
 }
 
 export type DateiCheck = 'found' | 'not-found' | 'missing-link' | 'unchecked' | 'fehler';

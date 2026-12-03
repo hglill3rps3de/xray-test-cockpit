@@ -144,7 +144,7 @@ export const echterDienst: Dienst = {
         erstellt: e.jira.created,
         runs: runs
           .filter((r) => r.testExecution.issueId === e.issueId)
-          .map((r) => ({ testIssueId: r.test.issueId, status: r.status.name, startedOn: r.startedOn, finishedOn: r.finishedOn })),
+          .map((r) => ({ testIssueId: r.test.issueId, status: r.status.name, startedOn: r.startedOn, finishedOn: r.finishedOn, runId: r.id, kommentar: r.comment })),
       })),
     );
     const tests = await mitLimit(p.tests, 6, async (t) => ({

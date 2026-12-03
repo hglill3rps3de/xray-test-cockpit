@@ -58,6 +58,7 @@
             mask: radial-gradient(18px 12px at 18px 0, #000 98%, transparent) 0 0/36px 26px repeat-x; }
 
   main { max-width: 1180px; margin: 0 auto; padding: 8px 24px 48px; }
+  main:has(.tabelle-scroll) { max-width: min(1800px, 100%); } /* Plan-Übersicht mit vielen Spalten: volle Breite */
   .karte { background: var(--weiss); border-radius: var(--radius); box-shadow: var(--schatten); padding: 20px; margin-bottom: 18px; }
   .leise { color: var(--text-leise); }
   .brot { font-size: 13px; color: var(--text-leise); margin: 10px 0 14px; }
@@ -170,9 +171,34 @@
   .vorformat { white-space: pre-wrap; word-break: break-word; }
   .schritt-doku { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--linie); }
   .textfeld { display: block; }
-  .textfeld textarea { width: 100%; font: inherit; padding: 9px 12px; border: 1px solid var(--linie); border-radius: 8px; resize: vertical; }
-  .textfeld textarea:focus { outline: 2px solid var(--blau-mittel); border-color: var(--blau); }
+  .textfeld textarea, .textfeld input { width: 100%; font: inherit; padding: 9px 12px; border: 1px solid var(--linie); border-radius: 8px; resize: vertical; }
+  .textfeld textarea:focus, .textfeld input:focus { outline: 2px solid var(--blau-mittel); border-color: var(--blau); }
   .speicher { font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 500; margin-left: 6px; display: inline-flex; align-items: center; gap: 6px; }
   .speicher .spin { width: 11px; height: 11px; }
   @media (max-width: 800px) { .schritt-inhalt, .schritt-doku { grid-template-columns: 1fr; } }
   .btn.klein { padding: 5px 12px; font-size: 12.5px; white-space: nowrap; }
+
+  /* Spalten konfigurieren, editierbare Kopf-Felder */
+  .tabelle-scroll { overflow-x: auto; }
+  .spaltenwahl { position: relative; }
+  .spalten-panel {
+    position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: 300px; max-height: 70vh; overflow: auto;
+    background: var(--weiss); border: 1px solid var(--linie); border-radius: var(--radius); box-shadow: var(--schatten); padding: 12px;
+  }
+  .spalten-zeile { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; }
+  .spalten-zeile label { cursor: pointer; }
+  .spalten-zeile button { border: 1px solid var(--linie); background: var(--weiss); border-radius: 6px; width: 26px; height: 24px; cursor: pointer; margin-left: 4px; color: var(--blau); }
+  .spalten-zeile button:disabled { opacity: .3; cursor: default; }
+  th.kopfspalte { background: #d6e8f8; }
+  .zellenfeld {
+    width: 100%; min-width: 110px; font: inherit; font-size: 13px; padding: 5px 7px; border-radius: 6px;
+    border: 1px solid var(--blau-mittel); background: #f8fbfe; resize: vertical;
+  }
+  textarea.zellenfeld { min-width: 180px; }
+  .zellenfeld:focus { outline: none; border-color: var(--blau); background: var(--weiss); box-shadow: 0 0 0 3px var(--blau-hell); }
+  .zellenfeld.z-offen { border-color: var(--warn); }
+  .zellenfeld.z-laeuft { border-color: var(--blau); opacity: .7; }
+  .zellenfeld.z-ok { border-color: var(--pass); background: var(--pass-bg); }
+  .zellenfeld.z-fehler { border-color: var(--fail); background: var(--fail-bg); }
+  .kopf-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .kopf-raster input { width: 100%; font: inherit; padding: 7px 9px; border: 1px solid var(--linie); border-radius: 8px; }

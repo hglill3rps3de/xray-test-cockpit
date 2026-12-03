@@ -1,9 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, type TestZeile } from '../api';
+import { api, type PlanDetail, type TestZeile } from '../api';
 import { useZugang } from '../App';
 import { Badge, Brot, Datei, DateiCheckAnzeige, datum, FehlerBox, jiraLink, Laden, statusKlasse } from '../components/ui';
+import { KOPF_ALLE, kopfFeldSpeichern, kopfLesen, ZellenFeld } from '../components/kopf';
 import { zuletztMerken } from './Start';
 
 // Overlay über Xray: eine Zeile je Test des Plans mit dem Stand aus der zuletzt
@@ -14,7 +15,63 @@ const KLASSEN = ['PASS', 'FAIL', 'EXECUTING', 'TODO', 'NIE'] as const;
 const LABEL: Record<string, string> = { PASS: 'PASS', FAIL: 'FAIL', EXECUTING: 'EXECUTING', TODO: 'TO DO', NIE: 'nie ausgeführt' };
 
 /** Aktueller Stand eines Tests als Farbklasse; "NIE" = in keiner Execution enthalten. */
+const ZELLEN_KLASSE: Record<string, string> = { exec: 'mono', ausgefuehrt: 'leise nowrap' };
+
 const klasse = (t: TestZeile) => (t.verlauf?.length ? statusKlasse(t.verlauf[0].status) : 'NIE');
+
+// ---- Spalten: ein-/ausblenden und sortieren, je Browser gespeichert ----
+type SpaltenEinstellung = { id: string; an: boolean }[];
+const SPEICHER = 'tc.planSpalten.v1';
+const STANDARD_SPALTEN: { id: string; label: string; an: boolean }[] = [
+  { id: 'titel', label: 'Titel', an: true },
+  { id: 'status', label: 'Aktueller Status', an: true },
+  { id: 'exec', label: 'Aus Execution', an: true },
+  { id: 'ausgefuehrt', label: 'Ausgeführt', an: true },
+  { id: 'verlauf', label: 'Verlauf', an: true },
+  { id: 'datei', label: 'Datei (Schritt 1)', an: true },
+  { id: 'sharepoint', label: 'SharePoint', an: true },
+  ...KOPF_ALLE.map((f) => ({ id: 'kopf:' + f.id, label: f.label, an: ['kommentar', 'idoc', 'osis', 'datum', 'belegStatus'].includes(f.id) })),
+  { id: 'durchfuehren', label: 'Durchführen', an: true },
+];
+const LABEL_SPALTE = new Map(STANDARD_SPALTEN.map((x) => [x.id, x.label]));
+
+function spaltenLaden(): SpaltenEinstellung {
+  let gespeichert: SpaltenEinstellung = [];
+  try { gespeichert = JSON.parse(localStorage.getItem(SPEICHER) ?? '[]'); } catch { /* egal */ }
+  const bekannt = gespeichert.filter((x) => LABEL_SPALTE.has(x.id));
+  // neue Spalten (z. B. nach einem Update) hinten anhängen
+  const neu = STANDARD_SPALTEN.filter((x) => !bekannt.some((b) => b.id === x.id)).map(({ id, an }) => ({ id, an }));
+  return [...bekannt, ...neu];
+}
+
+function SpaltenWahl({ spalten, setSpalten }: { spalten: SpaltenEinstellung; setSpalten: (s: SpaltenEinstellung) => void }) {
+  const [offen, setOffen] = useState(false);
+  const schieben = (i: number, d: number) => {
+    const neu = [...spalten];
+    [neu[i], neu[i + d]] = [neu[i + d], neu[i]];
+    setSpalten(neu);
+  };
+  return (
+    <div className="spaltenwahl">
+      <button className="btn zweit klein" onClick={() => setOffen(!offen)}>☰ Spalten ({spalten.filter((x) => x.an).length})</button>
+      {offen && (
+        <div className="spalten-panel" onMouseLeave={() => setOffen(false)}>
+          <div className="leise" style={{ fontSize: 12, marginBottom: 6 }}>Anzeigen und Reihenfolge – wird in diesem Browser gemerkt.</div>
+          {spalten.map((sp, i) => (
+            <div key={sp.id} className="spalten-zeile">
+              <label><input type="checkbox" checked={sp.an} onChange={() => setSpalten(spalten.map((x) => (x.id === sp.id ? { ...x, an: !x.an } : x)))} /> {LABEL_SPALTE.get(sp.id)}{sp.id.startsWith('kopf:') && <small className="leise"> · in Xray</small>}</label>
+              <span>
+                <button disabled={i === 0} onClick={() => schieben(i, -1)} title="nach links">↑</button>
+                <button disabled={i === spalten.length - 1} onClick={() => schieben(i, 1)} title="nach rechts">↓</button>
+              </span>
+            </div>
+          ))}
+          <button className="btn zweit klein" style={{ marginTop: 8 }} onClick={() => setSpalten(STANDARD_SPALTEN.map(({ id, an }) => ({ id, an })))}>Standard wiederherstellen</button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function Plan() {
   const { key = '' } = useParams();
@@ -23,10 +80,18 @@ export default function Plan() {
   const plan = useQuery({ queryKey: ['plan', key], queryFn: () => api.plan(key) });
   const [filter, setFilter] = useState('ALLE');
   const [auswahl, setAuswahl] = useState<Set<string>>(new Set());
+  const qc = useQueryClient();
+  const [spalten, setSpaltenRoh] = useState<SpaltenEinstellung>(spaltenLaden);
+  const setSpalten = (s: SpaltenEinstellung) => {
+    setSpaltenRoh(s);
+    try { localStorage.setItem(SPEICHER, JSON.stringify(s)); } catch { /* egal */ }
+  };
   useEffect(() => {
     if (plan.data) zuletztMerken({ key: plan.data.key, typ: 'Test Plan', summary: plan.data.summary });
   }, [plan.data]);
 
+  // Durchführungsseite liest beim nächsten Öffnen neu
+  useEffect(() => () => { qc.invalidateQueries({ queryKey: ['execution'], refetchType: 'none' }); }, [qc]);
   const tests = plan.data?.tests ?? [];
   const zaehler = useMemo(() => {
     const c: Record<string, number> = { PASS: 0, FAIL: 0, EXECUTING: 0, TODO: 0, ANDERE: 0, NIE: 0 };
@@ -55,6 +120,46 @@ export default function Plan() {
     setAuswahl(neu);
   };
   const waehle = (pruef: (t: TestZeile) => boolean) => setAuswahl(new Set(tests.filter(pruef).map((t) => t.key)));
+  const sichtbar = spalten.filter((x) => x.an);
+
+  /** Kopf-Kommentar des aktuellen Runs im Plan-Cache aktualisieren. */
+  const kommentarImCache = (testKey: string, text: string) =>
+    qc.setQueryData<PlanDetail>(['plan', key], (alt) => alt && {
+      ...alt,
+      tests: alt.tests.map((x) => (x.key !== testKey || !x.verlauf?.length ? x : { ...x, verlauf: [{ ...x.verlauf[0], kommentar: text }, ...x.verlauf.slice(1)] })),
+    });
+  const kommentarAusCache = (testKey: string) => qc.getQueryData<PlanDetail>(['plan', key])?.tests.find((x) => x.key === testKey)?.verlauf?.[0]?.kommentar;
+
+  const zelle = (id: string, t: TestZeile): ReactNode => {
+    const a = t.verlauf?.[0];
+    if (id.startsWith('kopf:')) {
+      const f = KOPF_ALLE.find((x) => 'kopf:' + x.id === id)!;
+      if (!a?.runId) return <span className="leise">–</span>;
+      return (
+        <ZellenFeld wert={kopfLesen(a.kommentar)[f.id] ?? ''} datum={f.datum} mehrzeilig={f.id === 'kommentar'}
+          titel={`${f.label} – wird in den Kommentar des Test Runs in ${a.executionKey} geschrieben`}
+          onSpeichern={(v) => kopfFeldSpeichern(a.runId!, () => kommentarAusCache(t.key), f.id, v, (k) => kommentarImCache(t.key, k))} />
+      );
+    }
+    switch (id) {
+      case 'titel': return t.summary;
+      case 'status': return a ? <Badge status={a.status} /> : <span className="leise">nie ausgeführt</span>;
+      case 'exec': return a ? <Link to={`/executions/${a.executionKey}/tests/${t.key}`} onClick={(e) => e.stopPropagation()}>{a.executionKey}</Link> : <span className="leise">–</span>;
+      case 'ausgefuehrt': return datum(a?.finishedOn ?? a?.startedOn);
+      case 'verlauf': return (
+        <span className="verlauf">
+          {(t.verlauf ?? []).slice(0, 8).map((r, i) => (
+            <i key={r.executionKey} className={i === 0 ? 'aktuell' : ''} style={{ background: FARBE[statusKlasse(r.status)] }} title={`${r.executionKey}: ${r.status}`} />
+          ))}
+          {(t.verlauf?.length ?? 0) > 8 && <small className="leise">+{t.verlauf!.length - 8}</small>}
+        </span>
+      );
+      case 'datei': return <Datei name={t.dateiName} url={t.dateiUrl} link={t.link} />;
+      case 'sharepoint': return <DateiCheckAnzeige check={t.check} titel={t.checkFehler} />;
+      case 'durchfuehren': return a && <Link className="btn klein" to={`/executions/${a.executionKey}/tests/${t.key}`} onClick={(e) => e.stopPropagation()} title={`In ${a.executionKey} durchführen und dokumentieren`}>▶ Durchführen</Link>;
+    }
+  };
+
   const erstellen = () => nav(`/plans/${p.key}/ausfuehren?tests=${[...auswahl].join(',')}`);
 
   return (
@@ -100,48 +205,34 @@ export default function Plan() {
             ))}
           </div>
         </div>
-        <p className="leise" style={{ margin: '0 0 12px', fontSize: 13 }}>
-          Je Test der Stand aus der zuletzt angelegten Test Execution, die ihn enthält. Die Punkte zeigen die früheren Läufe (neueste links).
-        </p>
+        <div className="kopf" style={{ marginBottom: 12, alignItems: 'center' }}>
+          <p className="leise" style={{ margin: 0, fontSize: 13, flex: 1 }}>
+            Je Test der Stand aus der zuletzt angelegten Test Execution, die ihn enthält. Die Punkte zeigen die früheren Läufe (neueste links).
+            Blaue Felder kannst du direkt ausfüllen – sie landen im Kommentar des Test Runs in Xray.
+          </p>
+          <SpaltenWahl spalten={spalten} setSpalten={setSpalten} />
+        </div>
+        <div className="tabelle-scroll">
         <table>
           <thead>
             <tr>
               <th style={{ width: 36 }}><input type="checkbox" checked={alleSichtbarenGewaehlt} onChange={sichtbareUmschalten} title="Alle sichtbaren auswählen" /></th>
-              <th>Test</th><th>Titel</th><th>Aktueller Status</th><th>Aus Execution</th><th>Ausgeführt</th><th>Verlauf</th><th>Datei (Schritt 1)</th><th>SharePoint</th><th />
+              <th>Test</th>
+              {sichtbar.map((sp) => <th key={sp.id} className={sp.id.startsWith('kopf:') ? 'kopfspalte' : ''}>{sp.id === 'durchfuehren' ? '' : LABEL_SPALTE.get(sp.id)}</th>)}
             </tr>
           </thead>
           <tbody>
-            {liste.map((t) => {
-              const a = t.verlauf?.[0];
-              return (
-                <tr key={t.key} className={`klick ${auswahl.size && !auswahl.has(t.key) ? 'aus' : ''}`} onClick={() => umschalten(t.key)}>
-                  <td><input type="checkbox" checked={auswahl.has(t.key)} onChange={() => umschalten(t.key)} onClick={(e) => e.stopPropagation()} /></td>
-                  <td className="mono"><a href={jiraLink(z.data?.jiraBaseUrl, t.key)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>{t.key}</a></td>
-                  <td>{t.summary}</td>
-                  <td>{a ? <Badge status={a.status} /> : <span className="leise">nie ausgeführt</span>}</td>
-                  <td className="mono">
-                    {a ? <Link to={`/executions/${a.executionKey}/tests/${t.key}`} onClick={(e) => e.stopPropagation()}>{a.executionKey}</Link> : <span className="leise">–</span>}
-                  </td>
-                  <td className="leise nowrap">{datum(a?.finishedOn ?? a?.startedOn)}</td>
-                  <td>
-                    <span className="verlauf">
-                      {(t.verlauf ?? []).slice(0, 8).map((r, i) => (
-                        <i key={r.executionKey} className={i === 0 ? 'aktuell' : ''} style={{ background: FARBE[statusKlasse(r.status)] }} title={`${r.executionKey}: ${r.status}`} />
-                      ))}
-                      {(t.verlauf?.length ?? 0) > 8 && <small className="leise">+{t.verlauf!.length - 8}</small>}
-                    </span>
-                  </td>
-                  <td><Datei name={t.dateiName} url={t.dateiUrl} link={t.link} /></td>
-                  <td><DateiCheckAnzeige check={t.check} titel={t.checkFehler} /></td>
-                  <td>
-                    {a && <Link className="btn klein" to={`/executions/${a.executionKey}/tests/${t.key}`} onClick={(e) => e.stopPropagation()} title={`In ${a.executionKey} durchführen und dokumentieren`}>▶ Durchführen</Link>}
-                  </td>
-                </tr>
-              );
-            })}
-            {!liste.length && <tr><td colSpan={10} className="leise">Keine Tests für diesen Filter.</td></tr>}
+            {liste.map((t) => (
+              <tr key={t.key} className={`klick ${auswahl.size && !auswahl.has(t.key) ? 'aus' : ''}`} onClick={() => umschalten(t.key)}>
+                <td><input type="checkbox" checked={auswahl.has(t.key)} onChange={() => umschalten(t.key)} onClick={(e) => e.stopPropagation()} /></td>
+                <td className="mono"><a href={jiraLink(z.data?.jiraBaseUrl, t.key)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>{t.key}</a></td>
+                {sichtbar.map((sp) => <td key={sp.id} className={ZELLEN_KLASSE[sp.id] ?? ''}>{zelle(sp.id, t)}</td>)}
+              </tr>
+            ))}
+            {!liste.length && <tr><td colSpan={sichtbar.length + 2} className="leise">Keine Tests für diesen Filter.</td></tr>}
           </tbody>
         </table>
+        </div>
       </div>
 
       <div className="auswahlleiste">

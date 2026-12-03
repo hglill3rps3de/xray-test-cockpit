@@ -68,7 +68,7 @@ const executions: Record<string, ExecDetail & { plan: string; updated: string; e
   },
   'TGTM2-13': {
     key: 'TGTM2-13', plan: 'TGTM2-3', summary: 'Wiederholung Fehlschläge – 2. Runde', status: 'In Arbeit', fixVersions: ['2026.12'], umgebungen: ['SAP Q01'], updated: '2026-11-30T09:10:00Z', erstellt: '2026-11-30T09:00:00Z',
-    runs: [run(TESTS[3], 'EXECUTING'), run(TESTS[6], 'TO DO')],
+    runs: [{ ...run(TESTS[3], 'EXECUTING'), kommentar: 'Paket OSIS Nummer: 880112\nIDoc: 0000000123456\nDatum: 2026-11-30\nBeleg Status: in Prüfung\n\nWarte auf Rückmeldung Buchhaltung' }, run(TESTS[6], 'TO DO')],
   },
 };
 let naechste = 25;
@@ -88,7 +88,7 @@ function planMitExecs(key: string): PlanDetail {
   if (!p) throw new ApiFehler('Jira', 404, 'Vorgang nicht gefunden oder keine Berechtigung.');
   const execs = Object.values(executions).filter((e) => e.plan === key);
   const verlauf = verlaufJeTest(
-    execs.map((e) => ({ key: e.key, erstellt: e.erstellt, runs: e.runs.map((r) => ({ testIssueId: r.issueId, status: r.status, finishedOn: r.finishedOn })) })),
+    execs.map((e) => ({ key: e.key, erstellt: e.erstellt, runs: e.runs.map((r) => ({ testIssueId: r.issueId, status: r.status, startedOn: r.startedOn, finishedOn: r.finishedOn, runId: r.runId, kommentar: r.kommentar })) })),
   );
   return {
     ...p,

@@ -7,7 +7,7 @@ export interface ExecMitRuns {
   key: string;
   /** Anlagedatum der Execution (Jira "created"), ISO */
   erstellt?: string;
-  runs: { testIssueId: string; status: string; startedOn?: string; finishedOn?: string }[];
+  runs: { testIssueId: string; status: string; startedOn?: string; finishedOn?: string; runId?: string; kommentar?: string }[];
 }
 
 const nummer = (key: string) => Number(key.match(/-(\d+)$/)?.[1] ?? 0);
@@ -23,7 +23,7 @@ export function verlaufJeTest(execs: ExecMitRuns[]): Map<string, RunInfo[]> {
   for (const e of nachAktualitaet(execs)) {
     for (const r of e.runs) {
       const liste = ergebnis.get(r.testIssueId) ?? [];
-      liste.push({ executionKey: e.key, executionErstellt: e.erstellt, status: r.status, startedOn: r.startedOn, finishedOn: r.finishedOn });
+      liste.push({ executionKey: e.key, executionErstellt: e.erstellt, status: r.status, startedOn: r.startedOn, finishedOn: r.finishedOn, runId: r.runId, kommentar: r.kommentar });
       ergebnis.set(r.testIssueId, liste);
     }
   }
