@@ -567,4 +567,4 @@ interface TestCockpitItem {
 13. Soll der Link auf die **kopierte Datei** in den Test Run zurückgeschrieben werden (z. B. als Kommentar oder Evidence)?
 14. Dürfen alle Nutzer Executions anlegen, oder nur bestimmte Rollen?
 15. **App-Registrierung für SharePoint** (4.4): Wer in der IT legt sie an? Auf welcher Site liegen die EDI-Quelldateien (Leserecht)? Lassen sich Freigabelinks mit `Sites.Selected` direkt auflösen, oder müssen Site und Pfad aus dem Link gelesen werden?
-16. Eine Datei enthält oft **mehrere Rechnungen** (mehrere `BGM`). Alle bekommen dieselbe Belegnummer `<Plan>_<Execution>`. Ist das für SAP in Ordnung (Dublettenprüfung), oder braucht jede Rechnung einen Zusatz, z. B. `_1`, `_2`?
+16. ~~Mehrere Rechnungen in einer Datei?~~ → **vorerst bekommen alle dieselbe Belegnummer** `<Plan>_<Execution>` (Entscheidung 03.12.2026). Erneut prüfen, falls SAP doppelte Belegnummern ablehnt; dann z. B. Zusatz `_1`, `_2` je Rechnung.
