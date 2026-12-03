@@ -88,10 +88,14 @@ app.get<{ Params: { plan: string; exec: string; test: string } }>('/api/plans/:p
 // ---- Durchführung: Dokumentation in den Test Run schreiben ----
 app.get('/api/status-werte', (req, rep) => dienst.statusWerte(sitzung(req, rep)));
 
-const runIdPruefen = (id: string) => {
-  if (!/^[\w:-]{1,64}$/.test(id)) throw new ApiFehler('Cockpit', 400, 'Ungültige Test-Run-ID.');
+// IDs kommen aus Xray; ihr Format ist nicht dokumentiert. Nur offensichtlich Unsinniges ablehnen,
+// die Werte gehen ausschließlich als GraphQL-Variablen raus.
+const idPruefen = (art: string) => (id: string) => {
+  if (!/^[^\s/\\?#]{1,200}$/.test(id)) throw new ApiFehler('Cockpit', 400, `Ungültige ${art}: ${id.slice(0, 80)}`);
   return id;
 };
+const runIdPruefen = idPruefen('Test-Run-ID');
+const schrittIdPruefen = idPruefen('Schritt-ID');
 
 app.put<{ Params: { run: string }; Body: { status?: string } }>('/api/runs/:run/status', async (req, rep) => {
   if (!req.body?.status?.trim()) throw new ApiFehler('Cockpit', 400, 'Status fehlt.');
@@ -113,7 +117,7 @@ app.put<{ Params: { run: string; schritt: string }; Body: { status?: string; kom
       istErgebnis: typeof b.istErgebnis === 'string' ? b.istErgebnis : undefined,
     };
     if (a.status === undefined && a.kommentar === undefined && a.istErgebnis === undefined) throw new ApiFehler('Cockpit', 400, 'Nichts zu ändern.');
-    return dienst.schritt(sitzung(req, rep), runIdPruefen(req.params.run), runIdPruefen(req.params.schritt), a);
+    return dienst.schritt(sitzung(req, rep), runIdPruefen(req.params.run), schrittIdPruefen(req.params.schritt), a);
   },
 );
 
