@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type ExecDetail, type RunZeile, type Schritt, type StatusWert } from '../api';
 import { useZugang } from '../App';
+import { runStatusAusSchritten } from '../../../backend/src/status';
 import { Badge, Brot, Datei, DateiCheckAnzeige, datum, FehlerBox, jiraLink, Laden, statusKlasse } from '../components/ui';
 
 // Durchführung eines Tests: Schritte abarbeiten, Status, Ist-Ergebnis und Kommentare
@@ -110,6 +111,10 @@ export default function Durchfuehren() {
     setLaufend(null);
   };
 
+  // Passt der Run-Status in Xray nicht zu den Schritten (z. B. PASSED, obwohl ein Schritt noch offen ist)?
+  const soll = runStatusAusSchritten(r.steps.map((st) => st.status), sw.run.map((w) => w.name));
+  const abweichung = !!soll && !!r.runId && statusKlasse(soll) !== statusKlasse(r.status);
+
   const offene = r.steps.filter((st) => statusKlasse(st.status ?? 'TO DO') === 'TODO' || statusKlasse(st.status ?? '') === 'EXECUTING');
   const passed = sw.schritt.find((w) => statusKlasse(w.name) === 'PASS')?.name ?? 'PASSED';
   const alleOffenenBestanden = async () => {
@@ -141,6 +146,12 @@ export default function Durchfuehren() {
       </div>
 
       {!r.runId && <div className="hinweis warn">⚠️ Für diesen Test fehlt die Test-Run-ID – Änderungen können nicht nach Xray geschrieben werden.</div>}
+      {abweichung && (
+        <div className="hinweis warn zeile">
+          <span>⚠️ In Xray steht der Test auf <b>{r.status}</b>, laut Schritten müsste er <b>{soll}</b> sein.</span>
+          <button className="btn klein" disabled={!!laufend} onClick={() => runStatus(soll!)}>Auf {soll} korrigieren</button>
+        </div>
+      )}
       {fehler != null && <FehlerBox fehler={fehler} />}
       {warnungen.length > 0 && <div className="hinweis warn">⚠️ Xray meldet: {warnungen.join(' ')}</div>}
 
