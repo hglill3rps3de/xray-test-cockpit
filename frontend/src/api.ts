@@ -31,7 +31,7 @@ export const api = {
   jiraLoeschen: () => anfrage('/zugang/jira', { method: 'DELETE' }),
   xraySetzen: (clientId: string, clientSecret: string) => anfrage('/zugang/xray', { method: 'PUT', body: JSON.stringify({ clientId, clientSecret }) }),
   xrayLoeschen: () => anfrage('/zugang/xray', { method: 'DELETE' }),
-  suche: (q: string) => anfrage<SuchTreffer[]>('/suche?q=' + encodeURIComponent(q)),
+  suche: (q: string, nurPlaene = false) => anfrage<SuchTreffer[]>('/suche?q=' + encodeURIComponent(q) + (nurPlaene ? '&nur=plaene' : '')),
   plan: (key: string) => anfrage<PlanDetail>('/plans/' + encodeURIComponent(key)),
   execution: (key: string) => anfrage<ExecDetail>('/executions/' + encodeURIComponent(key)),
   ausfuehren: (planKey: string, a: AusfuehrenAuftrag) =>

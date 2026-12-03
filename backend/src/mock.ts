@@ -113,7 +113,7 @@ export const mockDienst: Dienst = {
   },
   async jiraSetzen() { await warte(300); },
   async xraySetzen() { await warte(300); },
-  async suche(_s, q) {
+  async suche(_s, q, nurPlaene) {
     await warte(150);
     const key = keyAus(q);
     const alle = [
@@ -121,6 +121,7 @@ export const mockDienst: Dienst = {
       ...Object.values(executions).map((e) => ({ key: e.key, typ: 'Test Execution', summary: e.summary, status: e.status, fixVersions: e.fixVersions, updated: e.updated })),
     ];
     return alle
+            .filter((x) => !nurPlaene || x.typ === 'Test Plan')
       .filter((x) => (key ? x.key === key : !q.trim() || x.summary.toLowerCase().includes(q.toLowerCase())))
       .sort((a, b) => (b.updated ?? '').localeCompare(a.updated ?? ''));
   },

@@ -22,7 +22,7 @@ export interface Dienst {
   status(s: Sitzung): Promise<ZugangStatus>;
   jiraSetzen(s: Sitzung, email: string, token: string): Promise<void>;
   xraySetzen(s: Sitzung, clientId: string, clientSecret: string): Promise<void>;
-  suche(s: Sitzung, q: string): Promise<SuchTreffer[]>;
+  suche(s: Sitzung, q: string, nurPlaene?: boolean): Promise<SuchTreffer[]>;
   plan(s: Sitzung, key: string): Promise<PlanDetail>;
   execution(s: Sitzung, key: string): Promise<ExecDetail>;
   ausfuehren(s: Sitzung, planKey: string, a: AusfuehrenAuftrag): Promise<AusfuehrenErgebnis>;
@@ -116,13 +116,13 @@ export const echterDienst: Dienst = {
     s.xray = { clientId, client };
   },
 
-  async suche(s, q) {
+  async suche(s, q, nurPlaene) {
     const jira = brauchtJira(s);
     const key = keyAus(q);
-    const teile = ['issuetype in ("Test Plan", "Test Execution")'];
+    const teile = [nurPlaene ? 'issuetype = "Test Plan"' : 'issuetype in ("Test Plan", "Test Execution")'];
     if (key) teile.push(`key = ${key}`);
     else if (q.trim()) teile.push(`text ~ "${q.trim().replace(/["\\]/g, ' ')}*"`);
-    const r = await jira.suche(`${teile.join(' AND ')} ORDER BY updated DESC`, 50);
+    const r = await jira.suche(`${teile.join(' AND ')} ORDER BY updated DESC`, 100);
     return r.issues.map((i) => ({
       key: i.key,
       typ: i.fields.issuetype.name,

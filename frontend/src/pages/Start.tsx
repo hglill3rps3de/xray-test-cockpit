@@ -26,7 +26,9 @@ export default function Start() {
     const t = setTimeout(() => setQ(eingabe), 350);
     return () => clearTimeout(t);
   }, [eingabe]);
-  const suche = useQuery({ queryKey: ['suche', q], queryFn: () => api.suche(q) });
+  // Liste zeigt nur Test Plans. Wird ein Key/Link eingegeben, wird auch eine Test Execution gefunden und geöffnet.
+  const istKey = KEY.test(q);
+  const suche = useQuery({ queryKey: ['suche', q, istKey], queryFn: () => api.suche(q, !istKey) });
 
   const oeffnen = () => {
     const key = eingabe.match(KEY)?.[1]?.toUpperCase();
@@ -40,7 +42,7 @@ export default function Start() {
       <Brot>Start</Brot>
       <div className="karte">
         <h1>Was möchtest du testen?</h1>
-        <p className="leise" style={{ margin: '0 0 14px' }}>Key oder Jira-Link einfügen – oder nach Titel suchen.</p>
+        <p className="leise" style={{ margin: '0 0 14px' }}>Test Plan auswählen, nach Titel suchen – oder Key bzw. Jira-Link einfügen (auch von einer Test Execution).</p>
         <form className="zeile" onSubmit={(e) => { e.preventDefault(); oeffnen(); }}>
           <input autoFocus style={{ flex: 1, minWidth: 240 }} value={eingabe} onChange={(e) => setEingabe(e.target.value)}
             placeholder="z. B. TGTM2-3 oder https://….atlassian.net/browse/TGTM2-3" />
@@ -58,24 +60,23 @@ export default function Start() {
       )}
 
       <div className="karte">
-        <h2>Test Plans &amp; Test Executions</h2>
+        <h2>Test Plans {suche.data && !istKey && <small className="leise" style={{ fontWeight: 400 }}>({suche.data.length}{suche.data.length >= 100 ? '+' : ''})</small>}</h2>
         {suche.isLoading && <Laden />}
         {suche.error && <FehlerBox fehler={suche.error} />}
         {suche.data && (
           <table>
-            <thead><tr><th>Typ</th><th>Key</th><th>Titel</th><th>Status</th><th>Fix Version</th><th>Geändert</th></tr></thead>
+            <thead><tr><th>Key</th><th>Titel</th><th>Status</th><th>Fix Version</th><th>Geändert</th></tr></thead>
             <tbody>
               {suche.data.map((t) => (
                 <tr key={t.key} className="klick" onClick={() => nav(pfadFuer(t.typ, t.key))}>
-                  <td><span className={`badge ${/plan/i.test(t.typ) ? 'b-EXECUTING' : 'b-TODO'}`}>{t.typ}</span></td>
                   <td className="mono"><Link to={pfadFuer(t.typ, t.key)}>{t.key}</Link></td>
-                  <td>{t.summary}</td>
+                  <td>{t.summary}{!/plan/i.test(t.typ) && <> <span className="badge b-TODO">{t.typ}</span></>}</td>
                   <td>{t.status}</td>
                   <td>{t.fixVersions.join(', ') || '–'}</td>
                   <td className="leise">{datum(t.updated)}</td>
                 </tr>
               ))}
-              {!suche.data.length && <tr><td colSpan={6} className="leise">Nichts gefunden.</td></tr>}
+              {!suche.data.length && <tr><td colSpan={5} className="leise">{istKey ? 'Nichts gefunden.' : 'Kein Test Plan gefunden.'}</td></tr>}
             </tbody>
           </table>
         )}

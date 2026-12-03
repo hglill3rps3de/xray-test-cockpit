@@ -62,7 +62,7 @@ app.delete('/api/zugang/xray', async (req, rep) => {
   return { ok: true };
 });
 
-app.get<{ Querystring: { q?: string } }>('/api/suche', (req, rep) => dienst.suche(sitzung(req, rep), req.query.q ?? ''));
+app.get<{ Querystring: { q?: string; nur?: string } }>('/api/suche', (req, rep) => dienst.suche(sitzung(req, rep), req.query.q ?? '', req.query.nur === 'plaene'));
 app.get<{ Params: { key: string } }>('/api/plans/:key', (req, rep) => dienst.plan(sitzung(req, rep), schluessel(req.params.key)));
 app.get<{ Params: { key: string } }>('/api/executions/:key', (req, rep) => dienst.execution(sitzung(req, rep), schluessel(req.params.key)));
 app.post<{ Params: { key: string }; Body: AusfuehrenAuftrag }>('/api/plans/:key/ausfuehrungen', async (req, rep) => {
